@@ -122,7 +122,7 @@ struct StatusBarConfig: Equatable, Codable {
             || hasHiddenIcons
     }
 
-    /// Only undo an applied override. Incomplete text fields must still
+    /// Only undo a previously applied override. Incomplete text fields must still
     /// go through validation instead of triggering a restore.
     func removesLastOverride(from previous: StatusBarConfig) -> Bool {
         previous.hasAnyArchiveOverride && !hasAnyArchiveOverride
@@ -247,55 +247,33 @@ final class StatusBarStore {
     }
 
     func restore(log: (String) -> Void) throws {
-        // Only a successfully read empty marker means there was no original file.
-        // Read both backups before changing either destination.
-        let classic = try StoredFile.readIfPresent(backupURL)
-        let archive = try StoredFile.readIfPresent(archiveBackupURL)
-        guard (usesArchive ? archive : classic) != nil else {
-            throw CocoaError(.fileReadNoSuchFile)
+        // Stock iOS has neither statusBarOverrides nor StatusBarOverrides.archive.
+        // Removing both directly avoids writing back a stale/modified backup
+        // captured after a reinstall or bundle-ID change.
+        try Hotd0g.remove(file)
+        log("removed statusBarOverrides")
+        try Hotd0g.remove(archiveFile)
+        log("removed StatusBarOverrides.archive (reboot required; do not respring)")
+
+        let activePath = usesArchive ? archiveFile : file
+        if try Hotd0g.readOptional(activePath) != nil {
+            let name = usesArchive ? "StatusBarOverrides.archive" : "statusBarOverrides"
+            throw StatusBarStoreError.io(L("verification failed: ") + name)
         }
-        if let data = classic {
-            if data.isEmpty {
-                try Hotd0g.remove(file)
-                log("removed statusBarOverrides")
-            } else {
-                try Hotd0g.writeCreating(file, data)
-                log("restored original statusBarOverrides")
-            }
-        }
-        if let data = archive {
-            if data.isEmpty {
-                // On iOS 27+, systemstatusd keeps the active override in memory and
-                // survives NeoSpring. If SpringBoard restarts before a full reboot,
-                // SBSystemStatusStatusBarOverridesArchiver reconciles by writing
-                // systemstatusd's live override back to StatusBarOverrides.archive
-                // (or merging it on top of an empty archive). Remove the archive
-                // here and require an immediate full reboot without respringing.
-                try Hotd0g.remove(archiveFile)
-                log("removed StatusBarOverrides.archive (reboot required; do not respring)")
-            } else {
-                try Hotd0g.writeCreating(archiveFile, data)
-                log("restored original StatusBarOverrides.archive")
-            }
-        }
+        try? fm.removeItem(at: backupURL)
+        try? fm.removeItem(at: archiveBackupURL)
     }
 
-    /// Undo only the active archive. A missing backup must fail before any
-    /// mutation, and only a successfully read empty marker means "no file".
+    /// Match full restore without touching the inactive format or replaying stale backups.
     func restoreActiveOverride(log: (String) -> Void) throws {
-        let original = try Data(contentsOf: archiveBackupURL)
-        let expected: Data?
-        if original.isEmpty {
-            try Hotd0g.remove(archiveFile)
-            expected = nil
-        } else {
-            try Hotd0g.writeCreating(archiveFile, original)
-            expected = original
+        let destination = usesArchive ? archiveFile : file
+        let name = (destination as NSString).lastPathComponent
+        try Hotd0g.remove(destination)
+        guard try Hotd0g.readOptional(destination) == nil else {
+            throw StatusBarStoreError.io(L("verification failed: ") + name)
         }
-        guard try Hotd0g.readOptional(archiveFile) == expected else {
-            throw StatusBarStoreError.io(L("verification failed: StatusBarOverrides.archive"))
-        }
-        log("restored and verified original status bar archive state (reboot required)")
+        try? fm.removeItem(at: usesArchive ? archiveBackupURL : backupURL)
+        log("removed and verified \(name)")
     }
 
     func diagnostics() -> String {
@@ -388,9 +366,9 @@ final class StatusBarModel: ObservableObject {
 
     func apply() async {
         guard !busy else { return }
+        let restoringVPN = usesArchive && applied.hideVPN && !config.hideVPN
         let desired = config
-        let restoringLast = usesArchive && desired.removesLastOverride(from: applied)
-        let restoringVPN = usesArchive && applied.hideVPN && !desired.hideVPN
+        let restoringLast = desired.removesLastOverride(from: applied)
         busy = true
         busyTitle = restoringLast ? L("Restoring…") : L("Applying changes…")
         log = []
@@ -415,7 +393,7 @@ final class StatusBarModel: ObservableObject {
         case .success:
             applied = desired
             saveConfig(desired)
-            if restoringLast {
+            if restoringLast && usesArchive {
                 offerRespring = false
                 alertMessage = L("Original status bar restored. Restart your device without refreshing SpringBoard.")
                 return
