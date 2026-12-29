@@ -6,14 +6,6 @@ English | [简体中文](CHANGELOG_ZH-CN.md)
 
 Supports iOS/iPadOS 27.0–27.2.1.
 
-### Fixed
-
-- Fixed system file read/write failing on more device models after initialization succeeded, so applying changes now works on those devices.
-
-## [0.4.2] - 2026-12-29
-
-Supports iOS/iPadOS 27.0–27.2.1.
-
 ### Added
 
 - **Status bar clock seconds**: when the time format includes seconds, the clock now ticks live every second instead of only updating each minute.
@@ -22,7 +14,7 @@ Supports iOS/iPadOS 27.0–27.2.1.
 
 ### Fixed
 
-- Fixed initialization and "Apply" failures/crashes on more device models.
+- Fixed initialization, file access, and "Apply" failing/crashing on more device models, so applying changes now works on those devices.
 - Fixed importing fonts from files other apps provide.
 - Removed an incorrect signing/Bundle ID warning that could appear even when everything was working.
 - Various stability fixes.
