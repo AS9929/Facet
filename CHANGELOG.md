@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
+## [0.4.5] - 2026-12-30
+
+Supports iOS/iPadOS 27.0–27.2.1.
+
+### Added
+
+- Lock Screen clock font: import any font to restyle the Lock Screen clock digits, with adjustable size and spacing and a live preview.
+
 ## [0.4.4] - 2026-12-29
 
 Supports iOS/iPadOS 27.0–27.2.1.
