@@ -165,9 +165,8 @@
   inputs/outputs/exception.
 - Facet release app builds successfully; offline test IPA for
   iPhone17,2/24B156:
-  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix-offline-16pm.ipa`
-  (SHA-256 `826e557a9e37d4ab13b1a3e1568f312cf40bc8b4de55f050adec7e2039d81718`),
-  with the exact 24B156 kernelcache bundled. Hardware validation pending.
+  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix2.ipa` (no kernelcache
+  embedded). Hardware validation pending.
 
 ## A18 Pro follow-up: `populateBindIO` panic fix
 
@@ -186,8 +185,8 @@
   `transientZeroWrite=YES` for legacy geometry too, skipping the 1,056-field
   exact-scratch warmup and going straight to socket setup.
 - Updated offline test IPA:
-  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix2-offline-16pm.ipa`
-  (also `/Volumes/DATA/Facet-0.4.3-s9fix2-offline-16pm.ipa`), SHA-256
-  `563184dd19ea2f6cffaf30309f11f7a649d0f783b6ca8ed76702af078bb2adcb`,
-  built offline with the exact `iPhone17,2/24B156` kernelcache. Build:
-  `** BUILD SUCCEEDED **`. Hardware validation pending.
+  `/Volumes/DATA/Facet-0.4.3-s9fix2.ipa` (also
+  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix2.ipa`), SHA-256
+  `3254cc32ee17e9855afbb31fc6c0f79666be76bab2a82b3969f41db3917ee210`.
+  No kernelcache is embedded (the app uses its normal kernelcache source /
+  cache). Build: `** BUILD SUCCEEDED **`. Hardware validation pending.
