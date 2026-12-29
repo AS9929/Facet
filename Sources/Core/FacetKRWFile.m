@@ -222,10 +222,13 @@ static BOOL FacetHasHardwareMTE(void) {
 
 static uint64_t FacetPointerForAccess(uint64_t raw) {
     uint64_t canonical = FacetCanonicalize(raw);
-    // Only re-apply the kalloc type tag on hardware that actually validates it.
-    // Without hardware MTE the tag is non-canonical address noise that trips
-    // access_ok() on the socket carrier's copyin path, so keep the address clean.
-    uint64_t tag = FacetHasHardwareMTE() ? (raw & kTagMask) : 0;
+    // Only re-apply the kalloc type tag on hardware that actually validates it
+    // and on kernels whose VA layout has room for bits 59:56 (42-bit). On
+    // classic 39-bit kernels those bits are PAC/signature bits and must be
+    // stripped before dereferencing, otherwise the socket carrier's kernel
+    // copy fails with EFAULT.
+    uint64_t tag = (FacetHasHardwareMTE() && !FacetUsesClassicVA()) ?
+        (raw & kTagMask) : 0;
     uint64_t simple = (canonical & ~kTagMask) | tag;
     if (FacetIsKernelPointer(simple)) return simple;
 
@@ -784,9 +787,17 @@ static BOOL FacetResolveFileglob(int fd, uint64_t *fileglobOut, uint64_t *header
         return NO;
     }
     FacetLog(@"fg: fd array=0x%llx, reading slot %d", (unsigned long long)array, fd);
-    if (!FacetSandboxReadPointer(array + (uint64_t)fd * 8, &fileproc) ||
-        !FacetIsHeapPointer(fileproc)) {
-        FacetSetError(@"fd %d has no live fileproc", fd);
+    uint64_t slotAddress = array + (uint64_t)fd * 8;
+    uint64_t rawSlot = 0;
+    if (!FacetRead64Raw(slotAddress, &rawSlot)) {
+        FacetSetError(@"fd %d fileproc slot read failed at 0x%llx: %@",
+                      fd, (unsigned long long)slotAddress, gLastError);
+        return NO;
+    }
+    fileproc = FacetSandboxDecodePointer(rawSlot);
+    if (!FacetIsHeapPointer(fileproc)) {
+        FacetSetError(@"fd %d has no live fileproc (slot=0x%llx)", fd,
+                      (unsigned long long)rawSlot);
         return NO;
     }
     FacetLog(@"fg: fileproc=0x%llx, reading fileglob", (unsigned long long)fileproc);
