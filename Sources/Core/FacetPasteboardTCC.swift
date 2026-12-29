@@ -41,11 +41,15 @@ enum FacetPasteboardTCC {
     /// by default. Issue a sandbox extension token for it (and chown the inode
     /// to ourselves), then a plain read works. Falls back to the backend read.
     private static func readDBBytes() -> Data? {
-        _ = FacetKRWFilePrepare()
-        var f: NSString?
-        _ = FacetKRWIssueSandboxTokens([dbPath, dbPath + "-wal", dbPath + "-shm"], &f)
-        var f2: NSString?
-        _ = FacetKRWFileOwnPath(dbPath, getuid(), getgid(), &f2)
+        // Prepare the KRW file session and only touch the sandbox-token
+        // primitives when it actually succeeds — the old code ignored the
+        // return value and called the tokens on an unprepared session, which
+        // crashed. On failure, fall back to the plain backend read.
+        guard FacetKRWFilePrepare() == 0 else {
+            return ToolBackendRegistry.shared.readFile(at: dbPath)
+        }
+        _ = FacetKRWIssueSandboxTokens([dbPath], nil)
+        _ = FacetKRWFileOwnPath(dbPath, getuid(), getgid(), nil)
         if let d = try? Data(contentsOf: URL(fileURLWithPath: dbPath)), !d.isEmpty {
             return d
         }
