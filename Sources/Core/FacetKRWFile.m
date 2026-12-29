@@ -187,10 +187,12 @@ static BOOL FacetIsHeapPointer(uint64_t value) {
     if (!FacetIsKernelPointer(value)) return NO;
     uint64_t canonical = FacetCanonicalize(value);
     if (FacetUsesClassicVA()) {
-        // Match Terminus RemoteCall's moving 39-bit zone-map candidate range.
+        // Match Terminus's live socket-carrier pointer range for 39-bit
+        // kernels. The old c0..f0 window rejected valid A18 (iPhone17,1) zone
+        // pointers (for example fileproc) as "no live fileproc".
         // The proc/fd/vnode/sandbox chain checks below remain authoritative.
         uint64_t top = canonical >> 32;
-        return top >= 0xffffffc0ULL && top <= 0xfffffff0ULL;
+        return top >= 0xffffff80ULL && top <= 0xfffffffeULL;
     }
     uint64_t normalized = canonical | kTagMask;
     return normalized >= 0xfffffe1000000000ULL &&
