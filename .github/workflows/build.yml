@@ -41,6 +41,11 @@ jobs:
       - name: Install ldid
         run: brew install ldid
 
+      - name: Generate Xcode project from project.yml
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec project.yml
+
       - name: Run isolated regression checks
         run: |
           bash scripts/test-status-bar.sh
