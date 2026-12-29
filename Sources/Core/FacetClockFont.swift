@@ -22,11 +22,11 @@ struct ClockFontFile {
     let path: String
     let fileSize: Int64
     let faces: [Face]
-    /// Safe to replace wholesale: every face is a Lock Screen clock face
-    /// (`.<Style>Time-<Weight>`), so the file is clock-dedicated and never used
-    /// by the system UI.
+    /// The whole collection is the Lock Screen clock numeric font file
+    /// (ADTNumeric.ttc / ADTTime.ttc) — nothing but the clock uses it — so every
+    /// face is reproduced and the file is replaced wholesale.
     var isClockDedicated: Bool {
-        !faces.isEmpty && faces.allSatisfy { FacetClockFont.isClockFace($0.postScript) }
+        FacetClockFont.isClockFile(path) && !faces.isEmpty
     }
 }
 
@@ -46,6 +46,21 @@ enum FacetClockFont {
             && (ps.hasPrefix(".ADT") || ps.hasPrefix(".SF") || ps.hasPrefix(".NewYork"))
     }
 
+    /// The Lock Screen clock numeric font collection. On iOS 27 it is
+    /// /System/Library/Fonts/Core/ADTNumeric.ttc (13 faces, clock-only); older
+    /// builds used ADTTime.ttc. Matched by filename so the whole file (which is
+    /// never used by the system UI) can be replaced safely.
+    static func isClockFile(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent.lowercased()
+        return name == "adtnumeric.ttc" || name == "adttime.ttc"
+    }
+
+    private static let knownClockPaths = [
+        "/System/Library/Fonts/Core/ADTNumeric.ttc",
+        "/System/Library/Fonts/CoreAddition/ADTNumeric.ttc",
+        "/System/Library/Fonts/Core/ADTTime.ttc",
+    ]
+
     private static func allTTCPaths() -> [String] {
         let fm = FileManager.default
         var seen = Set<String>()
@@ -64,15 +79,15 @@ enum FacetClockFont {
     // MARK: - Locate
 
     static func locate() -> ClockFontFile? {
-        var candidates: [ClockFontFile] = []
-        for path in allTTCPaths() {
-            guard let file = inspect(path), file.isClockDedicated else { continue }
-            candidates.append(file)
+        // Known exact paths first.
+        for path in knownClockPaths where FileManager.default.fileExists(atPath: path) {
+            if let file = inspect(path), file.isClockDedicated { return file }
         }
-        // Prefer the ADTTime collection (the big Lock Screen clock) over any
-        // ADTNumeric one; otherwise the first clock-dedicated file.
-        return candidates.first(where: { $0.faces.contains { $0.postScript.contains("Time-") } })
-            ?? candidates.first
+        // Fall back to scanning for the clock collection by filename.
+        for path in allTTCPaths() where isClockFile(path) {
+            if let file = inspect(path), file.isClockDedicated { return file }
+        }
+        return nil
     }
 
     /// Diagnostics for when nothing is found: every .ttc under the font roots
