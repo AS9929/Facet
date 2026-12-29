@@ -1479,3 +1479,8 @@
 "The chosen font (%@) is larger than the original (%@) and cannot be written in place." = "所选字体（%@）比原文件（%@）大，无法原地写入。";
 "Replaced %@" = "已替换 %@";
 "Refresh SpringBoard or reboot to see the change." = "刷新 SpringBoard 或重启即可看到更改。";
+"Refresh Home Screen now (one respring)" = "立即刷新主屏（注销一次）";
+"You changed one or more icons. They are already saved — refresh once to reload them all at the same time." = "你改了一个或多个图标，改动已保存——刷新一次即可同时重新加载全部。";
+"Icon saved" = "图标已保存";
+"Change more icons if you like, then go back and tap “Refresh Home Screen” to apply them all with a single respring." = "可以继续改其它图标，全部改完后回上一页点「立即刷新主屏」一次性生效（只注销一次）。";
+"Set a light and/or dark icon, then tap Apply — it saves to this app without respringing. Change as many apps as you want, then refresh once from the list to reload them all. A backup is saved first; use Restore to revert." = "设置浅色和/或深色图标后点「应用图标」——只保存到这个 App，不注销。想改多少个 App 都行，改完在列表页刷新一次即可全部生效。会先自动备份，可用「还原」恢复。";
