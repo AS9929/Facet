@@ -9,7 +9,8 @@ Supports iOS/iPadOS 27.0–27.2.1.
 ### Added
 
 - **Status bar clock seconds**: when the time format includes seconds, the clock now ticks live every second instead of only updating each minute.
-- **Import a font by path**: in System Font, import a `.ttf` / `.ttc` / `.otf` directly from a file path, in addition to the file picker.
+- **Custom path replacement (advanced)**: in System Font, replace the font at any system path you specify with a font you pick.
+- **Auto target on import**: importing a Chinese font now auto-selects the Chinese target, so a Chinese font no longer looks "too large" on the English slot.
 - **Sort apps by icon color**: a new Home Organizer option that arranges apps into a color order.
 
 ### Fixed
