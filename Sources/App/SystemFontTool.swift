@@ -753,13 +753,13 @@ struct SystemFontTool: View {
                 refreshTargetSizes()
             }
         }
-        .fileImporter(
-            isPresented: $showingImporter,
-            allowedContentTypes: Self.fontTypes,
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
+        .sheet(isPresented: $showingImporter) {
+            // asCopy picker: iOS copies the chosen files into a container Facet
+            // owns, so their bytes are readable without a security-scoped
+            // bookmark. The plain SwiftUI `.fileImporter` greys out non-owned
+            // font files and its security-scoped copy fails for them.
+            FontCopyDocumentPicker(types: Self.fontTypes) { urls in
+                showingImporter = false
                 guard !urls.isEmpty else { return }
                 var ok = 0
                 var lastError: String?
@@ -780,13 +780,8 @@ struct SystemFontTool: View {
                         title: L("Could not import font"),
                         detail: lastError)
                 }
-            case .failure(let error):
-                feedback = ToolOperationFeedback(
-                    kind: .error,
-                    title: L("Could not import font"),
-                    detail: error.localizedDescription
-                )
             }
+            .ignoresSafeArea()
         }
         .sheet(isPresented: $showingRepoSheet) {
             FontRepoManagerSheet(catalog: catalog)
@@ -1446,6 +1441,47 @@ private struct FontRepoManagerSheet: View {
                 }
                 Button(L("Cancel"), role: .cancel) {}
             }
+        }
+    }
+}
+
+// MARK: - asCopy document picker (multi-select, for font import)
+
+/// Multi-select `UIDocumentPickerViewController` in copy mode. `asCopy: true`
+/// makes iOS copy each chosen file into a container Facet owns, so the bytes are
+/// readable without a security-scoped bookmark — the plain SwiftUI
+/// `.fileImporter` leaves non-owned font files unselectable (greyed out) and its
+/// security-scoped copy fails for them.
+private struct FontCopyDocumentPicker: UIViewControllerRepresentable {
+    let types: [UTType]
+    let onPick: ([URL]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = true
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onPick: ([URL]) -> Void
+        private var done = false
+        init(onPick: @escaping ([URL]) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard !done else { return }
+            done = true
+            onPick(urls)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            guard !done else { return }
+            done = true
+            onPick([])
         }
     }
 }

@@ -197,9 +197,36 @@ static BOOL FacetIsHeapPointer(uint64_t value) {
         normalized < 0xfffffe4000000000ULL;
 }
 
+// Hardware MTE (FEAT_MTE) tells us whether the kalloc type tag in bits 56-59
+// is a *real* memory tag the CPU validates on access. On HW-MTE parts (A19 Pro
+// and up) the tag must be preserved — stripping it before a tagged access can
+// raise a tag-check fault / panic. On parts WITHOUT hardware MTE (A16 and
+// earlier) the same high nibble is only a software allocator tag; the CPU does
+// not validate it, but a tagged virtual address like 0xfaff... fails the
+// kernel's access_ok() when the socket carrier hands it to copyin/copyout as a
+// user-buffer address, yielding EFAULT. So on non-MTE parts we must normalize
+// (strip) the tag down to a clean canonical kernel VA before accessing.
+static BOOL FacetHasHardwareMTE(void) {
+    static int mte = -1;
+    if (mte < 0) {
+        int value = 0;
+        size_t size = sizeof(value);
+        if (sysctlbyname("hw.optional.arm.FEAT_MTE", &value, &size, NULL, 0) == 0) {
+            mte = value ? 1 : 0;
+        } else {
+            mte = 0;
+        }
+    }
+    return mte == 1;
+}
+
 static uint64_t FacetPointerForAccess(uint64_t raw) {
     uint64_t canonical = FacetCanonicalize(raw);
-    uint64_t simple = (canonical & ~kTagMask) | (raw & kTagMask);
+    // Only re-apply the kalloc type tag on hardware that actually validates it.
+    // Without hardware MTE the tag is non-canonical address noise that trips
+    // access_ok() on the socket carrier's copyin path, so keep the address clean.
+    uint64_t tag = FacetHasHardwareMTE() ? (raw & kTagMask) : 0;
+    uint64_t simple = (canonical & ~kTagMask) | tag;
     if (FacetIsKernelPointer(simple)) return simple;
 
     // SPTM may store a pointer with an SMR-style transform instead of a plain
@@ -214,7 +241,7 @@ static uint64_t FacetPointerForAccess(uint64_t raw) {
         value &= ~0x1fULL;
     }
     uint64_t smrCanonical = FacetCanonicalize(value);
-    uint64_t smr = (smrCanonical & ~kTagMask) | (raw & kTagMask);
+    uint64_t smr = (smrCanonical & ~kTagMask) | tag;
     return FacetIsKernelPointer(smr) ? smr : simple;
 }
 

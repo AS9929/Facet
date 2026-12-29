@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
+## [0.4.1] - 2026-12-29
+
+Supports iOS/iPadOS 27.0–27.2.1.
+
+### Fixed
+
+- Fixed known issues.
+
 ## [0.4.0] - 2026-12-29
 
 Supports iOS/iPadOS 27.0–27.2.1.
