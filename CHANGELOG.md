@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
+## [0.4.3] - 2026-12-29
+
+Supports iOS/iPadOS 27.0–27.2.1.
+
+### Fixed
+
+- Fixed system file read/write failing on more device models after initialization succeeded, so applying changes now works on those devices.
+
 ## [0.4.2] - 2026-12-29
 
 Supports iOS/iPadOS 27.0–27.2.1.
