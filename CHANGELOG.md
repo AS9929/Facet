@@ -13,7 +13,7 @@ Supports iOS/iPadOS 27.0–27.2.1.
 
 ### Fixed
 
-- Fixed app icon replacement not taking effect for some apps (e.g. Taobao, Baidu Input).
+- Fixed app icon replacement not taking effect for some apps.
 
 ## [0.4.4] - 2026-12-29
 
