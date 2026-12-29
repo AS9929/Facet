@@ -1502,3 +1502,11 @@
 "Could not update clipboard access" = "无法更新剪切板权限";
 "Live-ticking seconds" = "秒数实时跳动";
 "Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick." = "实时秒会每秒重绘一次状态栏，更耗电、还可能让 SpringBoard 变卡。不需要秒数跳动就别开。";
+"Allow selected (%d)" = "允许选中的（%d）";
+"Reset selected to Ask (%d)" = "选中还原为询问（%d）";
+"Select apps below to allow or reset just those (so you can test one app without touching the rest). “Allow” grants a standing permission; changes take effect after the clipboard daemon reloads (a reboot always applies them)." = "在下面勾选 App，可只对选中的允许或还原（方便单独测试某个 App、不影响其它）。「允许」会授予长期权限；改动在剪切板守护进程重载后生效（重启手机必定生效）。";
+"Select all" = "全选";
+"Deselect all" = "全不选";
+"Tap an app to select it. The badge shows its current permission." = "点按 App 可勾选；右侧标记是它当前的权限。";
+"Could not read current permissions" = "读取不到当前权限";
+"Activate system file access, then tap refresh." = "请先激活系统文件访问，再点刷新。";

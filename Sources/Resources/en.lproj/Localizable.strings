@@ -1262,3 +1262,11 @@
 "Could not update clipboard access" = "Could not update clipboard access";
 "Live-ticking seconds" = "Live-ticking seconds";
 "Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick." = "Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick.";
+"Allow selected (%d)" = "Allow selected (%d)";
+"Reset selected to Ask (%d)" = "Reset selected to Ask (%d)";
+"Select apps below to allow or reset just those (so you can test one app without touching the rest). “Allow” grants a standing permission; changes take effect after the clipboard daemon reloads (a reboot always applies them)." = "Select apps below to allow or reset just those (so you can test one app without touching the rest). “Allow” grants a standing permission; changes take effect after the clipboard daemon reloads (a reboot always applies them).";
+"Select all" = "Select all";
+"Deselect all" = "Deselect all";
+"Tap an app to select it. The badge shows its current permission." = "Tap an app to select it. The badge shows its current permission.";
+"Could not read current permissions" = "Could not read current permissions";
+"Activate system file access, then tap refresh." = "Activate system file access, then tap refresh.";

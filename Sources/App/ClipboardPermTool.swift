@@ -20,6 +20,7 @@ struct ClipboardPermTool: View {
 
     @State private var apps: [App] = []
     @State private var grants: [String: PasteboardAuth] = [:]
+    @State private var selected: Set<String> = []
     @State private var loaded = false
     @State private var busy = false
     @State private var search = ""
@@ -50,13 +51,28 @@ struct ClipboardPermTool: View {
                 }
 
                 Section {
+                    if !selected.isEmpty {
+                        Button {
+                            apply(Array(selected), allow: true)
+                        } label: {
+                            Label(String(format: L("Allow selected (%d)"), selected.count),
+                                  systemImage: "checkmark.circle.fill")
+                        }
+                        .disabled(busy)
+                        Button(role: .destructive) {
+                            apply(Array(selected), allow: false)
+                        } label: {
+                            Label(String(format: L("Reset selected to Ask (%d)"), selected.count),
+                                  systemImage: "arrow.uturn.backward")
+                        }
+                        .disabled(busy)
+                    }
                     Button {
                         apply(apps.map { $0.bundleID }, allow: true)
                     } label: {
                         Label(L("Allow all apps to read the clipboard"), systemImage: "checkmark.seal.fill")
                     }
                     .disabled(busy || apps.isEmpty)
-
                     Button(role: .destructive) {
                         apply(apps.map { $0.bundleID }, allow: false)
                     } label: {
@@ -64,7 +80,7 @@ struct ClipboardPermTool: View {
                     }
                     .disabled(busy || apps.isEmpty)
                 } footer: {
-                    Text(L("“Allow” grants a standing permission. “Revert to Ask” removes it so iOS prompts again. Changes take effect after the clipboard daemon reloads (a reboot always applies them)."))
+                    Text(L("Select apps below to allow or reset just those (so you can test one app without touching the rest). “Allow” grants a standing permission; changes take effect after the clipboard daemon reloads (a reboot always applies them)."))
                 }
 
                 Section {
@@ -74,30 +90,60 @@ struct ClipboardPermTool: View {
                         Text(L("No installed apps found.")).foregroundStyle(.secondary)
                     } else {
                         ForEach(filtered) { app in
-                            Button { toggle(app) } label: { row(app) }
+                            Button { toggleSelection(app) } label: { row(app) }
                                 .buttonStyle(.plain)
                                 .disabled(busy)
                         }
                     }
                 } header: {
-                    Text(loaded
-                         ? L("Apps") + " (\(allowedCount)/\(apps.count) " + L("allowed") + ")"
-                         : L("Apps"))
+                    HStack {
+                        Text(loaded
+                             ? L("Apps") + " (\(allowedCount)/\(apps.count) " + L("allowed") + ")"
+                             : L("Apps"))
+                        Spacer()
+                        if loaded && !filtered.isEmpty {
+                            Button(allFilteredSelected ? L("Deselect all") : L("Select all")) {
+                                if allFilteredSelected {
+                                    filtered.forEach { selected.remove($0.bundleID) }
+                                } else {
+                                    filtered.forEach { selected.insert($0.bundleID) }
+                                }
+                            }
+                            .font(.caption).textCase(nil)
+                        }
+                    }
                 } footer: {
-                    Text(L("Tap an app to allow or reset just that app."))
+                    Text(L("Tap an app to select it. The badge shows its current permission."))
                 }
             }
             .searchable(text: $search, prompt: L("Search apps"))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await refreshGrants(force: true) } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }.disabled(busy)
+                }
+            }
             .task { await load() }
+            .onReceive(krwAccess.$state) { _ in
+                if krwAccess.isActive { Task { await refreshGrants() } }
+            }
         }
         .navigationTitle(L("Clipboard Access"))
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if busy { ProgressView().controlSize(.large) } }
     }
 
+    private var allFilteredSelected: Bool {
+        !filtered.isEmpty && filtered.allSatisfy { selected.contains($0.bundleID) }
+    }
+
     @ViewBuilder
     private func row(_ app: App) -> some View {
+        let isSel = selected.contains(app.bundleID)
         HStack(spacing: 12) {
+            Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isSel ? Color.accentColor : Color.secondary)
             CarAppIcon(bundleID: app.bundleID).frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(app.name.isEmpty ? app.bundleID : app.name)
@@ -136,16 +182,25 @@ struct ClipboardPermTool: View {
         loaded = true
     }
 
-    private func refreshGrants() async {
+    private func refreshGrants(force: Bool = false) async {
         let g = await Task.detached(priority: .userInitiated) {
             FacetPasteboardTCC.currentGrants()
         }.value
-        if let g { grants = g }
+        if let g {
+            grants = g
+        } else if force || krwAccess.isActive {
+            // Read genuinely failed (vs. "no grants"): tell the user instead of
+            // silently showing everything as Ask.
+            feedback = ToolOperationFeedback(
+                kind: .warning,
+                title: L("Could not read current permissions"),
+                detail: L("Activate system file access, then tap refresh."))
+        }
     }
 
-    private func toggle(_ app: App) {
-        let allow = (grants[app.bundleID] ?? .unknown) != .allowed
-        apply([app.bundleID], allow: allow)
+    private func toggleSelection(_ app: App) {
+        if selected.contains(app.bundleID) { selected.remove(app.bundleID) }
+        else { selected.insert(app.bundleID) }
     }
 
     private func apply(_ bundleIDs: [String], allow: Bool) {

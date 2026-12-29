@@ -1502,3 +1502,11 @@
 "Could not update clipboard access" = "無法更新剪貼簿權限";
 "Live-ticking seconds" = "秒數即時跳動";
 "Live seconds re-render the status bar every second, which uses more battery and can make SpringBoard feel laggy. Leave off unless you want the seconds to tick." = "即時秒會每秒重繪一次狀態列，更耗電、還可能讓 SpringBoard 變卡。不需要秒數跳動就別開。";
+"Allow selected (%d)" = "允許選取的（%d）";
+"Reset selected to Ask (%d)" = "選取還原為詢問（%d）";
+"Select apps below to allow or reset just those (so you can test one app without touching the rest). “Allow” grants a standing permission; changes take effect after the clipboard daemon reloads (a reboot always applies them)." = "在下面勾選 App，可只對選取的允許或還原（方便單獨測試某個 App、不影響其它）。「允許」會授予長期權限；變更在剪貼簿守護程式重載後生效（重新開機必定生效）。";
+"Select all" = "全選";
+"Deselect all" = "全不選";
+"Tap an app to select it. The badge shows its current permission." = "點按 App 可勾選；右側標記是它目前的權限。";
+"Could not read current permissions" = "讀取不到目前權限";
+"Activate system file access, then tap refresh." = "請先啟用系統檔案存取，再點重新整理。";
