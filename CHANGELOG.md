@@ -9,6 +9,11 @@ Supports iOS/iPadOS 27.0–27.2.1.
 ### Added
 
 - Lock Screen clock font: import any font to restyle the Lock Screen clock digits, with adjustable size and spacing and a live preview.
+- Status bar clock: optional live-ticking seconds (off by default).
+
+### Fixed
+
+- Fixed app icon replacement not taking effect for some apps (e.g. Taobao, Baidu Input).
 
 ## [0.4.4] - 2026-12-29
 
