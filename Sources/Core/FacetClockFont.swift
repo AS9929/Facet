@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import CoreText
 
 struct ClockFontFile {
     struct Face { let postScript: String; let family: String }
@@ -186,6 +187,12 @@ enum FacetClockFont {
         guard let ttc = buildCollection(from: fontData, faces: file.faces) else {
             return ApplyResult(ok: false, message: "could not rebuild the clock font collection")
         }
+        // Self-check with CoreText on the exact bytes we are about to write: the
+        // clock faces must resolve and map digits, or the Lock Screen would show
+        // .notdef boxes. Abort (and report) rather than write a broken font.
+        if let why = validationFailure(ttc, faces: file.faces) {
+            return ApplyResult(ok: false, message: "rebuilt font failed self-check: \(why)")
+        }
         guard Int64(ttc.count) <= file.fileSize else {
             return ApplyResult(ok: false, message:
                 "the rebuilt font (\(ttc.count) B) is larger than the original (\(file.fileSize) B); system font files cannot grow — pick a lighter/simpler font")
@@ -213,6 +220,36 @@ enum FacetClockFont {
     }
 
     static func hasBackup() -> Bool { FileManager.default.fileExists(atPath: backupURL().path) }
+
+    /// Loads the built collection with CoreText and checks that the clock faces
+    /// are present by PostScript name and map digits to real glyphs. Returns nil
+    /// when valid, otherwise a short reason.
+    private static func validationFailure(_ ttc: Data, faces: [ClockFontFile.Face]) -> String? {
+        guard let descs = CTFontManagerCreateFontDescriptorsFromData(ttc as CFData) as? [CTFontDescriptor] else {
+            return "CoreText could not read the collection"
+        }
+        var byPS: [String: CTFontDescriptor] = [:]
+        for d in descs {
+            if let ps = CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) as? String { byPS[ps] = d }
+        }
+        // Check the first few clock faces.
+        var checked = 0
+        for face in faces where isClockFace(face.postScript) {
+            guard let d = byPS[face.postScript] else {
+                return "face \(face.postScript) missing after rebuild"
+            }
+            let font = CTFontCreateWithFontDescriptor(d, 40, nil)
+            var chars: [UniChar] = [0x30, 0x3A] // '0', ':'
+            var glyphs = [CGGlyph](repeating: 0, count: 2)
+            let ok = CTFontGetGlyphsForCharacters(font, &chars, &glyphs, 2)
+            if !ok || glyphs[0] == 0 {
+                return "\(face.postScript) does not map digits"
+            }
+            checked += 1
+            if checked >= 3 { break }
+        }
+        return checked == 0 ? "no clock faces found after rebuild" : nil
+    }
 
     private static func backupURL() -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
