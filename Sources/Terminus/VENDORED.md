@@ -73,6 +73,18 @@ exact-scratch warmup is skipped and the socket carrier is used directly.
 
 Validation boundary:
 
+H17/iPadOS MTE-tag fix: 42-bit kernels on parts without hardware MTE (for
+example iPad13,8 / M1, 24A446, `FEAT_MTE=0`) store a software kalloc tag in
+bits 59:56 of kernel pointers. Passing that tagged pointer into `bulkReadAtAddress`
+(which writes it into the shared `host_statistics64` cache slot) makes the
+kernel `host_statistics64` memmove fault on the tagged virtual address. Added
+`KRWAddressForKernelAccess`: on 42-bit layouts it strips the tag nibble when
+hardware MTE is absent (and preserves it when FEAT_MTE/FEAT_MTE2 is present);
+39-bit addresses are left unchanged. Applied at bulk read/write, socket
+read/write/store, socket/page alias address resolution, and ANE read/write/zero
+entry points. This also covers internal socket-setup pointers that Facet's
+file normalizer does not see.
+
 - Upstream Terminus `main-latest` Demo reached `READY` and its socket-only
   RemoteCall was validated on the user's `iPhone19,7 / 24A446` in an earlier
   offline-kernelcache run.

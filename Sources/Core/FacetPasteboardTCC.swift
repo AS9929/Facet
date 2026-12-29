@@ -37,10 +37,25 @@ enum FacetPasteboardTCC {
 
     // MARK: - Read
 
+    /// TCC.db lives under /var/mobile/Library/TCC, which the app sandbox blocks
+    /// by default. Issue a sandbox extension token for it (and chown the inode
+    /// to ourselves), then a plain read works. Falls back to the backend read.
+    private static func readDBBytes() -> Data? {
+        _ = FacetKRWFilePrepare()
+        var f: NSString?
+        _ = FacetKRWIssueSandboxTokens([dbPath, dbPath + "-wal", dbPath + "-shm"], &f)
+        var f2: NSString?
+        _ = FacetKRWFileOwnPath(dbPath, getuid(), getgid(), &f2)
+        if let d = try? Data(contentsOf: URL(fileURLWithPath: dbPath)), !d.isEmpty {
+            return d
+        }
+        return ToolBackendRegistry.shared.readFile(at: dbPath)
+    }
+
     /// bundleID → auth_value for the pasteboard service. Apps not present mean
     /// "Ask" (iOS prompts). Returns nil if the database could not be read.
     static func currentGrants() -> [String: PasteboardAuth]? {
-        guard let data = ToolBackendRegistry.shared.readFile(at: dbPath) else { return nil }
+        guard let data = readDBBytes() else { return nil }
         guard let tmp = writeTemp(data) else { return nil }
         defer { try? FileManager.default.removeItem(atPath: tmp) }
 
@@ -73,7 +88,7 @@ enum FacetPasteboardTCC {
     /// permission for the given bundle IDs, then rewrite the database on disk.
     static func apply(_ bundleIDs: [String], allow: Bool) -> Result {
         guard !bundleIDs.isEmpty else { return Result(ok: false, changed: 0, message: "no apps selected") }
-        guard let data = ToolBackendRegistry.shared.readFile(at: dbPath) else {
+        guard let data = readDBBytes() else {
             return Result(ok: false, changed: 0, message: "cannot read TCC.db — activate system file access")
         }
         guard let tmp = writeTemp(data) else {
