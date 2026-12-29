@@ -1470,3 +1470,10 @@
 "Icon cache refreshed" = "已刷新图标缓存";
 "Respringing…" = "正在注销桌面…";
 "This app uses an iOS 26 layered (Liquid Glass) icon. Replacing it may not fully take effect — support is not guaranteed." = "此应用是 iOS 26 分层（液态玻璃）图标，替换可能不完全生效——不保证支持。";
+"Import Font from Path…" = "从路径导入字体…";
+"Import Font from Path" = "从路径导入字体";
+"Enter an absolute path to a .ttf / .ttc / .otf file. Paths outside the app require active system file access." = "输入 .ttf / .ttc / .otf 字体文件的绝对路径。App 沙盒以外的路径需要先激活系统文件访问。";
+"Enter an absolute path that starts with “/”." = "请输入以“/”开头的绝对路径。";
+"That path is a folder, not a font file." = "该路径是文件夹，不是字体文件。";
+"Could not read a font at %@. Check the path, or activate system file access for paths outside the app." = "无法读取 %@ 处的字体。请检查路径，或为沙盒以外的路径激活系统文件访问。";
+"That file is not a .ttf / .ttc / .otf font." = "该文件不是 .ttf / .ttc / .otf 字体。";
