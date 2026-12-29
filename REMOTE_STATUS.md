@@ -145,3 +145,49 @@
   timer).
 - Build succeeds (`** BUILD SUCCEEDED **`). Hardware validation of the new
   arm-hold session and `.hwx` cleanup still requires the device side.
+
+## Legacy S9 (iPhone17,2 / 24B156) zero64 fix
+
+- Resolved the supplied `iPhone17,2` `24B156` kernelcache with
+  `krw_kernel_layout_resolve`: `legacyGeometry` (read planes 235/236, write
+  planes 91/92, `readPostObjectLinkOffset=0`), ANE generation 16.
+- With live ANE subtype 9, `KRWTargetConfigure` selects `read_s9_template`
+  and `zero_s9_template` (`zeroMapCount=1`, `transientZeroWrite=NO`).
+- `zero_s9_template` (compiled `-t h17`) was verified on the Mac against
+  ANEServices: its runtime graph has the same 10 common inputs + 1 output
+  shape as `zero_s6_template`. Its load completes `loaded=1` with a live
+  handle and no error, but `zero64AtAddress` only accepted H12/S6/H13 or the
+  pinned post-store reject, so init failed with
+  `zero64 did not reach the pinned post-store failure`.
+- Fix: added `s9Completed` acceptance in `krw_ane_write.m` for subtype 9,
+  `zeroMapCount=1`, `loaded=1`, handle nonzero, no exception/loadError, and
+  `numInputs=10 / numOutputs=1`; extended the failure text to report
+  inputs/outputs/exception.
+- Facet release app builds successfully; offline test IPA for
+  iPhone17,2/24B156:
+  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix-offline-16pm.ipa`
+  (SHA-256 `826e557a9e37d4ab13b1a3e1568f312cf40bc8b4de55f050adec7e2039d81718`),
+  with the exact 24B156 kernelcache bundled. Hardware validation pending.
+
+## A18 Pro follow-up: `populateBindIO` panic fix
+
+- The first S9 fix let init pass `zero64`, then the device panicked in
+  `AppleH16ANEInterface.populateBindIO` (`brk #0x800` bounds assertion) from
+  `programLoadFromMachoFile` / `ANE_DoProgramCreate` (panicked task: `aned`).
+- Symboling the panic showed the next ANE program creation was colliding with
+  the still-live malformed S9 zero program: completed zero/max/read results
+  were only scheduled for delayed unload, not synchronously released when the
+  caller did not retain the ticket.
+- Fix: added `releaseTransientLoadResult:error:` (acknowledge + drain pending
+  unloads, 5 s bound) and call it from `zero64AtAddress`,
+  `write64MaxAtAddress` and `aneRead64AtAddress` for completed results not
+  returned to a ticket-owning caller. Added the H17 `write64_max` completed
+  shape `7 inputs / 1 output`. Subtype 9 now sets
+  `transientZeroWrite=YES` for legacy geometry too, skipping the 1,056-field
+  exact-scratch warmup and going straight to socket setup.
+- Updated offline test IPA:
+  `/Volumes/DATA/Facet/build/Facet-0.4.3-s9fix2-offline-16pm.ipa`
+  (also `/Volumes/DATA/Facet-0.4.3-s9fix2-offline-16pm.ipa`), SHA-256
+  `563184dd19ea2f6cffaf30309f11f7a649d0f783b6ca8ed76702af078bb2adcb`,
+  built offline with the exact `iPhone17,2/24B156` kernelcache. Build:
+  `** BUILD SUCCEEDED **`. Hardware validation pending.
