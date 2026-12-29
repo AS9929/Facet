@@ -1,182 +1,319 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  FacetClockFont.swift
-//  Replaces the Lock Screen clock font for a chosen clock style with a custom
-//  font — independently of the system UI font. iOS renders the clock with a
-//  numeric-only font per style (PosterKit PRTimeFontConfiguration); those
-//  `.*Numeric-*` fonts are used ONLY by the clock, so replacing their file
-//  changes just the clock.
+//  Replaces the Lock Screen clock font with a custom font, independently of the
+//  system UI font. On iOS every Lock Screen clock style (Rounded, Rail, Slab,
+//  Soft, Stencil, New York, …) is a numeric-only face inside ONE collection,
+//  `ADTNumeric.ttc`, which nothing but the clock uses. So the whole file can be
+//  replaced: the imported font is packed into a new collection that reproduces
+//  every original face's PostScript name (sharing one glyph set to stay small),
+//  so whichever style the user picks on the Lock Screen renders their font.
 //
-//  The exact file, PostScript name and family are discovered at runtime via
-//  CoreText (the font files under /System/Library/Fonts are world-readable),
-//  so the port uses the real identity rather than a guess. Replacement is
-//  refused unless every face in the file belongs to the clock style (a
-//  dedicated file), so a shared font file is never corrupted. The original is
-//  backed up first; writes go through the KRW system-font path (≤ original
-//  size, like the System Font tool).
+//  The file is found at runtime via CoreText (reading each face's real
+//  PostScript name + family), replacement is refused unless every face is a
+//  numeric clock face, the original is backed up, and the write goes through the
+//  system-font path (≤ original size, like the System Font tool).
 //
 
 import Foundation
-import CoreText
 
-enum ClockStyle: String, CaseIterable, Identifiable {
-    case rounded, rail, slab, soft, stencil, newYork
-
-    var id: String { rawValue }
-
-    /// PostScript-name prefix of this style's numeric clock font.
-    var numericPrefix: String {
-        switch self {
-        case .rounded: return ".SFRoundedNumeric"
-        case .rail: return ".SFRailNumeric"
-        case .slab: return ".ADTSlabNumeric"
-        case .soft: return ".SFSoftNumeric"
-        case .stencil: return ".SFStencilNumeric"
-        case .newYork: return ".NewYorkNumeric"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .rounded: return L("Rounded")
-        case .rail: return L("Rail")
-        case .slab: return L("Slab")
-        case .soft: return L("Soft")
-        case .stencil: return L("Stencil")
-        case .newYork: return L("New York")
-        }
-    }
-}
-
-struct ClockFontFace {
-    let postScript: String
-    let family: String
-}
-
-struct ClockFontInfo {
-    let style: ClockStyle
+struct ClockFontFile {
+    struct Face { let postScript: String; let family: String }
     let path: String
     let fileSize: Int64
-    let faces: [ClockFontFace]   // the style's numeric faces in the file
-    let totalFaces: Int          // every face in the file
-    /// Safe to replace the whole file: all faces belong to this clock style.
-    var isDedicated: Bool { totalFaces == faces.count && !faces.isEmpty }
+    let faces: [Face]
+    /// Safe to replace wholesale: every face is a Lock Screen clock face
+    /// (`.<Style>Time-<Weight>`), so the file is clock-dedicated and never used
+    /// by the system UI.
+    var isClockDedicated: Bool {
+        !faces.isEmpty && faces.allSatisfy { FacetClockFont.isClockFace($0.postScript) }
+    }
 }
 
 enum FacetClockFont {
     private static let fontRoots = [
         "/System/Library/Fonts/CoreAddition",
         "/System/Library/Fonts/Core",
-        "/System/Library/Fonts/CoreUI",
         "/System/Library/Fonts",
     ]
 
-    private static func backupDir() -> URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ClockFontOriginals", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+    /// The Lock Screen clock faces are hidden fonts named `.<Style>Time-<Weight>`
+    /// (`.ADTSlabTime-Regular`, `.NewYorkTime-Regular`, `.SFRailTime-Black`,
+    /// `.SFRoundedTime-Regular`, `.SFSoftTime-Regular`, `.SFStencilTime-Regular`).
+    static func isClockFace(_ ps: String) -> Bool {
+        guard ps.hasPrefix(".") else { return false }
+        return ps.range(of: "Time-") != nil
+            && (ps.hasPrefix(".ADT") || ps.hasPrefix(".SF") || ps.hasPrefix(".NewYork"))
     }
 
     // MARK: - Locate
 
-    /// Find the font file that provides this style's numeric faces, reading the
-    /// real PostScript name + family of every face via CoreText.
-    static func locate(_ style: ClockStyle) -> ClockFontInfo? {
+    static func locate() -> ClockFontFile? {
         let fm = FileManager.default
         var seen = Set<String>()
         for root in fontRoots {
             guard let en = fm.enumerator(atPath: root) else { continue }
             for case let rel as String in en {
                 let ext = (rel as NSString).pathExtension.lowercased()
-                guard ext == "ttf" || ext == "ttc" || ext == "otf" else { continue }
+                guard ext == "ttc" else { continue }
                 let path = (root as NSString).appendingPathComponent(rel)
                 guard seen.insert(path).inserted else { continue }
-                guard let info = inspectFile(path, style: style) else { continue }
-                return info
+                guard let file = inspect(path), file.isClockDedicated else { continue }
+                return file
             }
         }
         return nil
     }
 
-    private static func inspectFile(_ path: String, style: ClockStyle) -> ClockFontInfo? {
-        let url = URL(fileURLWithPath: path)
-        guard let descs = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
-              !descs.isEmpty else { return nil }
-        var matched: [ClockFontFace] = []
-        for d in descs {
-            let ps = (CTFontDescriptorCopyAttribute(d, kCTFontNameAttribute) as? String) ?? ""
-            guard ps.hasPrefix(style.numericPrefix) else { continue }
-            let fam = (CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String) ?? ps
-            matched.append(ClockFontFace(postScript: ps, family: fam))
-        }
-        guard !matched.isEmpty else { return nil }
+    /// Parse the collection directly (CTFontManager over-reports with the
+    /// system-registered variants, e.g. 180 faces for a 6-face file).
+    private static func inspect(_ path: String) -> ClockFontFile? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let faces = parseCollectionFaces(data), !faces.isEmpty else { return nil }
+        guard faces.contains(where: { isClockFace($0.postScript) }) else { return nil }
         var st = stat()
         let size = stat(path, &st) == 0 ? Int64(st.st_size) : 0
-        return ClockFontInfo(style: style, path: path, fileSize: size,
-                             faces: matched, totalFaces: descs.count)
+        return ClockFontFile(path: path, fileSize: size, faces: faces)
+    }
+
+    /// Reads each face's PostScript name (nameID 6) and family (nameID 1) from a
+    /// `ttcf` collection's own `name` tables.
+    private static func parseCollectionFaces(_ d: Data) -> [ClockFontFile.Face]? {
+        guard d.count >= 12, u32be(d, 0) == 0x7474_6366 /* 'ttcf' */ else { return nil }
+        let n = Int(u32be(d, 8))
+        guard n > 0, n < 256, d.count >= 12 + n*4 else { return nil }
+        var out: [ClockFontFile.Face] = []
+        for i in 0..<n {
+            let dirOff = Int(u32be(d, 12 + i*4))
+            guard dirOff + 12 <= d.count else { continue }
+            let numTables = u16be(d, dirOff + 4)
+            var nameOff = -1
+            for t in 0..<numTables {
+                let rec = dirOff + 12 + t*16
+                guard rec + 16 <= d.count else { break }
+                if d[d.startIndex+rec] == 0x6e, d[d.startIndex+rec+1] == 0x61,
+                   d[d.startIndex+rec+2] == 0x6d, d[d.startIndex+rec+3] == 0x65 { // "name"
+                    nameOff = Int(u32be(d, rec + 8)); break
+                }
+            }
+            guard nameOff >= 0 else { continue }
+            let ps = nameString(d, nameTableOffset: nameOff, nameID: 6) ?? ""
+            let fam = nameString(d, nameTableOffset: nameOff, nameID: 1) ?? ps
+            if !ps.isEmpty { out.append(.init(postScript: ps, family: fam)) }
+        }
+        return out
+    }
+
+    private static func nameString(_ d: Data, nameTableOffset o: Int, nameID: Int) -> String? {
+        guard o + 6 <= d.count else { return nil }
+        let count = u16be(d, o + 2)
+        let storage = o + u16be(d, o + 4)
+        var fallback: String?
+        for i in 0..<count {
+            let rec = o + 6 + i*12
+            guard rec + 12 <= d.count else { break }
+            let pid = u16be(d, rec), eid = u16be(d, rec+2)
+            let nid = u16be(d, rec+6), len = u16be(d, rec+8), off = u16be(d, rec+10)
+            guard nid == nameID, storage + off + len <= d.count else { continue }
+            let bytes = d.subdata(in: d.startIndex+storage+off..<d.startIndex+storage+off+len)
+            if pid == 3 || (pid == 0) { // Unicode/Windows UTF-16BE
+                if let s = String(data: bytes, encoding: .utf16BigEndian) { return s }
+            } else if let s = String(data: bytes, encoding: .macOSRoman) ?? String(data: bytes, encoding: .ascii) {
+                fallback = s
+            }
+            _ = eid
+        }
+        return fallback
     }
 
     // MARK: - Apply / restore
 
     struct ApplyResult { let ok: Bool; let message: String }
 
-    static func apply(_ style: ClockStyle, fontData: Data) -> ApplyResult {
-        guard let info = locate(style) else {
-            return ApplyResult(ok: false, message: "could not find the \(style.title) clock font on this device")
+    static func apply(fontData: Data) -> ApplyResult {
+        guard let file = locate() else {
+            return ApplyResult(ok: false, message: "could not find the Lock Screen clock font on this device")
         }
-        guard info.isDedicated else {
+        guard file.isClockDedicated else {
+            return ApplyResult(ok: false, message: "the clock font file holds non-clock faces; not supported")
+        }
+        guard let ttc = buildCollection(from: fontData, faces: file.faces) else {
+            return ApplyResult(ok: false, message: "could not rebuild the clock font collection")
+        }
+        guard Int64(ttc.count) <= file.fileSize else {
             return ApplyResult(ok: false, message:
-                "\(style.title)'s font file also holds \(info.totalFaces - info.faces.count) non-clock face(s); replacing it would break them, so it is not supported yet (\((info.path as NSString).lastPathComponent))")
+                "the rebuilt font (\(ttc.count) B) is larger than the original (\(file.fileSize) B); system font files cannot grow — pick a lighter/simpler font")
         }
-        // Rename the imported font to the style's real numeric faces.
-        let names = info.faces.map { $0.postScript }
-        let family = info.faces.first?.family ?? style.numericPrefix
-        let opts = SystemFontPorter.PortOptions(
-            postScriptNames: names,
-            styleNames: names.map { _ in "Regular" },
-            family: family,
-            singleFace: names.count == 1,
-            matchMetrics: false)
-        guard let ported = SystemFontPorter.port(fontData, options: opts), !ported.isEmpty else {
-            return ApplyResult(ok: false, message: "could not rebuild the font for \(style.title)")
-        }
-        guard Int64(ported.count) <= info.fileSize else {
-            return ApplyResult(ok: false, message:
-                "the rebuilt font (\(ported.count) B) is larger than the original (\(info.fileSize) B); system font files cannot grow — pick a lighter/simpler font")
-        }
-        // Back up the original once.
-        let backup = backupDir().appendingPathComponent(style.rawValue + ".bak")
+        let backup = backupURL()
         if !FileManager.default.fileExists(atPath: backup.path),
-           let orig = ToolBackendRegistry.shared.readFile(at: info.path) ?? (try? Data(contentsOf: URL(fileURLWithPath: info.path))) {
+           let orig = (try? Data(contentsOf: URL(fileURLWithPath: file.path))) ?? ToolBackendRegistry.shared.readFile(at: file.path) {
             try? orig.write(to: backup)
         }
-        let result = ToolBackendRegistry.shared.stageOrWrite(
-            data: ported, targetPath: info.path, label: "clockfont:\(style.rawValue)")
-        if !result.ok {
-            return ApplyResult(ok: false, message: result.message)
-        }
-        return ApplyResult(ok: true, message: "replaced \((info.path as NSString).lastPathComponent)")
+        let r = ToolBackendRegistry.shared.stageOrWrite(data: ttc, targetPath: file.path, label: "clockfont")
+        return r.ok ? ApplyResult(ok: true, message: "replaced \((file.path as NSString).lastPathComponent)")
+                    : ApplyResult(ok: false, message: r.message)
     }
 
-    static func restore(_ style: ClockStyle) -> ApplyResult {
-        guard let info = locate(style) else {
-            return ApplyResult(ok: false, message: "could not find the \(style.title) clock font")
+    static func restore() -> ApplyResult {
+        guard let file = locate() else {
+            return ApplyResult(ok: false, message: "could not find the clock font")
         }
-        let backup = backupDir().appendingPathComponent(style.rawValue + ".bak")
-        guard let data = try? Data(contentsOf: backup), !data.isEmpty else {
-            return ApplyResult(ok: false, message: "no backup for \(style.title)")
+        guard let data = try? Data(contentsOf: backupURL()), !data.isEmpty else {
+            return ApplyResult(ok: false, message: "no backup")
         }
-        let result = ToolBackendRegistry.shared.stageOrWrite(
-            data: data, targetPath: info.path, label: "clockfont-restore:\(style.rawValue)")
-        if result.ok {
-            try? FileManager.default.removeItem(at: backup)
-            return ApplyResult(ok: true, message: "restored \(style.title)")
-        }
-        return ApplyResult(ok: false, message: result.message)
+        let r = ToolBackendRegistry.shared.stageOrWrite(data: data, targetPath: file.path, label: "clockfont-restore")
+        if r.ok { try? FileManager.default.removeItem(at: backupURL()) }
+        return ApplyResult(ok: r.ok, message: r.ok ? "restored" : r.message)
     }
 
-    static func hasBackup(_ style: ClockStyle) -> Bool {
-        FileManager.default.fileExists(atPath: backupDir().appendingPathComponent(style.rawValue + ".bak").path)
+    static func hasBackup() -> Bool { FileManager.default.fileExists(atPath: backupURL().path) }
+
+    private static func backupURL() -> URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ClockFontOriginals", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("ADTNumeric.ttc.bak")
+    }
+
+    // MARK: - Collection builder
+    //
+    // Produce a .ttc with one face per original PostScript name, all sharing a
+    // single copy of the imported font's glyph tables (only the `name` table
+    // differs per face). Keeps the file small enough to fit the original.
+
+    private static func buildCollection(from fontData: Data, faces: [ClockFontFile.Face]) -> Data? {
+        // Render N standalone sfnts, each the imported font renamed to a face's
+        // PostScript name/family. Reuse the system font porter for the rename.
+        var perFace: [Data] = []
+        perFace.reserveCapacity(faces.count)
+        for face in faces {
+            let opts = SystemFontPorter.PortOptions(
+                postScriptNames: [face.postScript],
+                styleNames: ["Regular"],
+                family: face.family,
+                singleFace: true, matchMetrics: false)
+            guard let d = SystemFontPorter.port(fontData, options: opts), !d.isEmpty else { return nil }
+            perFace.append(d)
+        }
+        guard let first = perFace.first else { return nil }
+
+        // Split the first rendered font into (shared tables) + its name table;
+        // every face shares everything except `name`.
+        guard let firstTables = sfntTables(first) else { return nil }
+        let sharedTags = firstTables.map { $0.tag }.filter { $0 != "name" }
+        var sharedData: [String: Data] = [:]
+        var sharedChecksum: [String: UInt32] = [:]
+        var sfntVersion: UInt32 = 0x00010000
+        for t in firstTables where t.tag != "name" {
+            sharedData[t.tag] = t.data; sharedChecksum[t.tag] = t.checksum
+        }
+        sfntVersion = sfntVersionOf(first)
+
+        // Each face's name table.
+        var nameData: [Data] = []
+        var nameChecksum: [UInt32] = []
+        for f in perFace {
+            guard let tabs = sfntTables(f), let nt = tabs.first(where: { $0.tag == "name" }) else { return nil }
+            nameData.append(nt.data); nameChecksum.append(nt.checksum)
+        }
+
+        let n = faces.count
+        let numTablesPerFace = sharedTags.count + 1   // + name
+        let dirSize = 12 + numTablesPerFace * 16
+        let ttcHeaderLen = 12 + n * 4
+        let dirsLen = n * dirSize
+
+        // Lay out table data after the header + all directories.
+        func pad4(_ x: Int) -> Int { (x + 3) & ~3 }
+        var dataStart = pad4(ttcHeaderLen + dirsLen)
+
+        var sharedOffset: [String: Int] = [:]
+        var cursor = dataStart
+        for tag in sharedTags {
+            sharedOffset[tag] = cursor
+            cursor = pad4(cursor + (sharedData[tag]?.count ?? 0))
+        }
+        var nameOffset: [Int] = []
+        for nd in nameData {
+            nameOffset.append(cursor)
+            cursor = pad4(cursor + nd.count)
+        }
+        let totalLen = cursor
+
+        var out = Data(count: totalLen)
+        out.withUnsafeMutableBytes { raw in
+            let p = raw.bindMemory(to: UInt8.self).baseAddress!
+            func w32(_ off: Int, _ v: UInt32) {
+                p[off] = UInt8((v >> 24) & 0xff); p[off+1] = UInt8((v >> 16) & 0xff)
+                p[off+2] = UInt8((v >> 8) & 0xff); p[off+3] = UInt8(v & 0xff)
+            }
+            func w16(_ off: Int, _ v: UInt16) { p[off] = UInt8((v >> 8) & 0xff); p[off+1] = UInt8(v & 0xff) }
+            func wTag(_ off: Int, _ s: String) { for (i, b) in Array(s.utf8).prefix(4).enumerated() { p[off+i] = b } }
+
+            // TTC header
+            wTag(0, "ttcf"); w32(4, 0x0001_0000); w32(8, UInt32(n))
+            for i in 0..<n { w32(12 + i*4, UInt32(ttcHeaderLen + i*dirSize)) }
+
+            // search params for numTablesPerFace
+            var sr = 1, es = 0
+            while sr * 2 <= numTablesPerFace { sr *= 2; es += 1 }
+            let searchRange = UInt16(sr * 16)
+            let entrySelector = UInt16(es)
+            let rangeShift = UInt16(numTablesPerFace * 16 - Int(searchRange))
+
+            for i in 0..<n {
+                let dir = ttcHeaderLen + i*dirSize
+                w32(dir, sfntVersion)
+                w16(dir+4, UInt16(numTablesPerFace))
+                w16(dir+6, searchRange); w16(dir+8, entrySelector); w16(dir+10, rangeShift)
+                // table records: sorted by tag (shared + name)
+                var recs: [(tag: String, checksum: UInt32, offset: Int, length: Int)] = []
+                for tag in sharedTags {
+                    recs.append((tag, sharedChecksum[tag] ?? 0, sharedOffset[tag] ?? 0, sharedData[tag]?.count ?? 0))
+                }
+                recs.append(("name", nameChecksum[i], nameOffset[i], nameData[i].count))
+                recs.sort { $0.tag < $1.tag }
+                for (j, r) in recs.enumerated() {
+                    let ro = dir + 12 + j*16
+                    wTag(ro, r.tag); w32(ro+4, r.checksum); w32(ro+8, UInt32(r.offset)); w32(ro+12, UInt32(r.length))
+                }
+            }
+        }
+        // Copy table bytes in.
+        for tag in sharedTags {
+            if let d = sharedData[tag], let off = sharedOffset[tag] { out.replaceSubrange(off..<off+d.count, with: d) }
+        }
+        for (i, d) in nameData.enumerated() {
+            let off = nameOffset[i]; out.replaceSubrange(off..<off+d.count, with: d)
+        }
+        return out
+    }
+
+    // MARK: - sfnt parsing
+
+    private struct SfntTable { let tag: String; let checksum: UInt32; let data: Data }
+
+    private static func u16be(_ d: Data, _ o: Int) -> Int { Int(d[d.startIndex+o]) << 8 | Int(d[d.startIndex+o+1]) }
+    private static func u32be(_ d: Data, _ o: Int) -> UInt32 {
+        (UInt32(d[d.startIndex+o]) << 24) | (UInt32(d[d.startIndex+o+1]) << 16)
+            | (UInt32(d[d.startIndex+o+2]) << 8) | UInt32(d[d.startIndex+o+3])
+    }
+    private static func sfntVersionOf(_ d: Data) -> UInt32 { d.count >= 4 ? u32be(d, 0) : 0x00010000 }
+
+    private static func sfntTables(_ d: Data) -> [SfntTable]? {
+        guard d.count >= 12 else { return nil }
+        let numTables = u16be(d, 4)
+        guard d.count >= 12 + numTables*16 else { return nil }
+        var out: [SfntTable] = []
+        for i in 0..<numTables {
+            let rec = 12 + i*16
+            let tag = String(data: d[d.startIndex+rec..<d.startIndex+rec+4], encoding: .ascii) ?? ""
+            let csum = u32be(d, rec+4)
+            let off = Int(u32be(d, rec+8)); let len = Int(u32be(d, rec+12))
+            guard off >= 0, len >= 0, off+len <= d.count else { return nil }
+            out.append(SfntTable(tag: tag, checksum: csum,
+                                 data: d.subdata(in: d.startIndex+off..<d.startIndex+off+len)))
+        }
+        return out
     }
 }

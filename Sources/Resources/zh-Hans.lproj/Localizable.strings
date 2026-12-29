@@ -1530,3 +1530,11 @@
 "Soft" = "柔和体";
 "Stencil" = "镂空体";
 "New York" = "New York";
+"Replaces the Lock Screen clock font with a font you pick — all clock styles live in one file, so whichever style you set on the Lock Screen will show your font. It does not change the system UI font. The original is backed up; use Restore to revert." = "用你选的字体替换锁屏时钟字体——所有时钟样式都在同一个文件里，所以你在锁屏设成哪个样式都会显示你的字体。不改系统 UI 字体。会先自动备份，可用「还原」恢复。";
+"Styles covered" = "覆盖的样式";
+"Clock font file" = "时钟字体文件";
+"Could not find the Lock Screen clock font on this device." = "本机找不到锁屏时钟字体文件。";
+"The font must be no larger than the original file after rebuild. After applying, set your Lock Screen clock to any style, then reboot to see it." = "重建后体积不能超过原文件。应用后，把锁屏时钟设成任意样式，再重启即可看到。";
+"Clock font applied" = "时钟字体已应用";
+"Set your Lock Screen clock to any style, then reboot to see it." = "把锁屏时钟设成任意样式，再重启即可看到。";
+"Clock font restored" = "时钟字体已还原";
