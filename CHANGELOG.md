@@ -13,7 +13,7 @@ Supports iOS/iPadOS 27.0–27.2.1.
 
 ### Fixed
 
-- Fixed app icon replacement not taking effect for some apps.
+- Fixed app icon replacement not taking effect for certain apps.
 
 ## [0.4.4] - 2026-12-29
 
