@@ -42,27 +42,58 @@ enum FacetClockFont {
     /// `.SFRoundedTime-Regular`, `.SFSoftTime-Regular`, `.SFStencilTime-Regular`).
     static func isClockFace(_ ps: String) -> Bool {
         guard ps.hasPrefix(".") else { return false }
-        return ps.range(of: "Time-") != nil
+        return (ps.range(of: "Time-") != nil || ps.range(of: "Numeric-") != nil)
             && (ps.hasPrefix(".ADT") || ps.hasPrefix(".SF") || ps.hasPrefix(".NewYork"))
+    }
+
+    private static func allTTCPaths() -> [String] {
+        let fm = FileManager.default
+        var seen = Set<String>()
+        var out: [String] = []
+        for root in fontRoots {
+            guard let en = fm.enumerator(atPath: root) else { continue }
+            for case let rel as String in en {
+                guard (rel as NSString).pathExtension.lowercased() == "ttc" else { continue }
+                let path = (root as NSString).appendingPathComponent(rel)
+                if seen.insert(path).inserted { out.append(path) }
+            }
+        }
+        return out
     }
 
     // MARK: - Locate
 
     static func locate() -> ClockFontFile? {
-        let fm = FileManager.default
-        var seen = Set<String>()
-        for root in fontRoots {
-            guard let en = fm.enumerator(atPath: root) else { continue }
-            for case let rel as String in en {
-                let ext = (rel as NSString).pathExtension.lowercased()
-                guard ext == "ttc" else { continue }
-                let path = (root as NSString).appendingPathComponent(rel)
-                guard seen.insert(path).inserted else { continue }
-                guard let file = inspect(path), file.isClockDedicated else { continue }
-                return file
-            }
+        var candidates: [ClockFontFile] = []
+        for path in allTTCPaths() {
+            guard let file = inspect(path), file.isClockDedicated else { continue }
+            candidates.append(file)
         }
-        return nil
+        // Prefer the ADTTime collection (the big Lock Screen clock) over any
+        // ADTNumeric one; otherwise the first clock-dedicated file.
+        return candidates.first(where: { $0.faces.contains { $0.postScript.contains("Time-") } })
+            ?? candidates.first
+    }
+
+    /// Diagnostics for when nothing is found: every .ttc under the font roots
+    /// with its face count, first PostScript name, and whether it looks like a
+    /// clock font.
+    static func diagnose() -> [String] {
+        var lines: [String] = []
+        for path in allTTCPaths() {
+            let short = (path as NSString).lastPathComponent
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+                lines.append("\(short): unreadable"); continue
+            }
+            guard let faces = parseCollectionFaces(data), !faces.isEmpty else {
+                lines.append("\(short): not a parseable ttc"); continue
+            }
+            let first = faces.first?.postScript ?? "?"
+            let clock = faces.contains { isClockFace($0.postScript) }
+            lines.append("\(short): \(faces.count) faces, first=\(first), clock=\(clock ? "Y" : "N")")
+        }
+        if lines.isEmpty { lines.append("no .ttc files found under the font roots") }
+        return lines
     }
 
     /// Parse the collection directly (CTFontManager over-reports with the

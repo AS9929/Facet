@@ -13,6 +13,7 @@ struct ClockFontTool: View {
     @ObservedObject private var krwAccess = KRWAccessManager.shared
 
     @State private var file: ClockFontFile?
+    @State private var diag: [String] = []
     @State private var loaded = false
     @State private var busy = false
     @State private var showPicker = false
@@ -45,6 +46,9 @@ struct ClockFontTool: View {
                     } else {
                         Text(L("Could not find the Lock Screen clock font on this device."))
                             .foregroundStyle(.secondary)
+                        ForEach(diag, id: \.self) { line in
+                            Text(line).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        }
                     }
                 } header: {
                     Text(L("Styles covered"))
@@ -96,8 +100,12 @@ struct ClockFontTool: View {
 
     private func load() async {
         guard !loaded else { return }
-        let f = await Task.detached(priority: .userInitiated) { FacetClockFont.locate() }.value
+        let (f, d) = await Task.detached(priority: .userInitiated) { () -> (ClockFontFile?, [String]) in
+            let found = FacetClockFont.locate()
+            return (found, found == nil ? FacetClockFont.diagnose() : [])
+        }.value
         file = f
+        diag = d
         loaded = true
     }
 
