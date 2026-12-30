@@ -493,7 +493,12 @@ static const Range *RangesFor(NSString *script, size_t *nr, BOOL *addHan, BOOL *
     // hangul do change. (Han being the imported font's shape is unavoidable:
     // kanji and hanzi share one Unicode code point, so a single font has one Han
     // design — file-level replacement cannot give region-specific shapes.)
-    if ([script isEqualToString:@"japanese"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kKana)/sizeof(Range); return kKana; }
+    // Japanese kana lives in CJKSymbolsFallback (a kana-only fallback the system
+    // uses for kana on non-JP locales); it has no Han, and the system only draws
+    // kana with it (kanji go to the Chinese font), so kana+Latin is right and
+    // Han must NOT be added. Korean (Apple SD Gothic) renders the whole Korean
+    // run including hanja, so it keeps Han to avoid the run being abandoned.
+    if ([script isEqualToString:@"japanese"]) { *addLatin = YES; *nr = sizeof(kKana)/sizeof(Range); return kKana; }
     if ([script isEqualToString:@"korean"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kHangul)/sizeof(Range); return kHangul; }
     // Detection-only (no Han/Latin added): "does this font actually have kana /
     // hangul", used to decide which slots a font should auto-fill.

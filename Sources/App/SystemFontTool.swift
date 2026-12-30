@@ -40,7 +40,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var collectionNamesResource: String? {
         switch self {
         case .chinese: return "PingFangUI-names"
-        case .japanese: return "HiraginoKakuGothic-names"
+        case .japanese: return "CJKSymbolsFallback-names"
         case .korean: return "AppleSDGothicNeo-names"
         default: return nil
         }
@@ -92,7 +92,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
                 "/System/Library/PrivateFrameworks/FontServices.framework/CorePrivate/PingFangUI.ttc",
             ]
             return paths.first(where: { FileManager.default.fileExists(atPath: $0) }) ?? paths[0]
-        case .japanese: return "/System/Library/Fonts/Core/HiraginoKakuGothic.ttc"
+        case .japanese: return "/System/Library/Fonts/Core/CJKSymbolsFallback.ttc"
         case .korean: return "/System/Library/Fonts/Core/AppleSDGothicNeo.ttc"
         case .battery: return "/System/Library/PrivateFrameworks/UIKitCore.framework/SFProRoundedStatusBar.ttf"
         case .mono: return "/System/Library/Fonts/Core/SFUIMono.ttf"
@@ -106,7 +106,8 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var originalUPM: Double {
         switch self {
         case .chinese: return 1028
-        case .japanese, .korean: return 1000
+        case .japanese: return 2179
+        case .korean: return 1000
         case .emoji: return 0
         default: return 2048
         }
@@ -115,7 +116,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var cachedAscent: Double {
         switch self {
         case .chinese: return 884
-        case .japanese: return 880
+        case .japanese: return 2074
         case .korean: return 900
         default: return 1950
         }
@@ -123,7 +124,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var cachedDescent: Double {
         switch self {
         case .chinese: return 144
-        case .japanese: return 120
+        case .japanese: return 525
         case .korean: return 300
         default: return 494
         }

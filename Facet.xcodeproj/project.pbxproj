@@ -116,6 +116,7 @@
 		9EAB6DEF66DCC8C86C0C3C3D /* FacetClockFontEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = 84CF80715E79DF6F87EDBF86 /* FacetClockFontEngine.m */; };
 		9F1A73A2B21BD0A307A1415C /* SettingsTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FDB6C2B1EA1F7905093A7B /* SettingsTransfer.swift */; };
 		9F56522D7C34163E8CA2FAC6 /* Archive+ReadingDeprecated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8326B6B0048679B88E211F58 /* Archive+ReadingDeprecated.swift */; };
+		A39EC405C47B0D91E7464148 /* CJKSymbolsFallback-names.json in Resources */ = {isa = PBXBuildFile; fileRef = 90FBE1F9EFC89752F8C1D6E8 /* CJKSymbolsFallback-names.json */; };
 		A40C626999C8D9865ACA9F49 /* krw_bulk.m in Sources */ = {isa = PBXBuildFile; fileRef = 364912174B065A30467CA4A4 /* krw_bulk.m */; };
 		A71F5516F45BC29289C17F4A /* FacetCarIconWriter.m in Sources */ = {isa = PBXBuildFile; fileRef = 72EFA0CB6EE79B88BD0D90AC /* FacetCarIconWriter.m */; };
 		ACFD770708841FE6A0B28EC0 /* FacetFontSubset.m in Sources */ = {isa = PBXBuildFile; fileRef = 58349EE8C3AA5D18D4B7885A /* FacetFontSubset.m */; };
@@ -319,6 +320,7 @@
 		8B49EC73FD88084C2CC88A43 /* Entry+ZIP64.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Entry+ZIP64.swift"; sourceTree = "<group>"; };
 		901F6A907D613DE16D9E2276 /* WalletCardTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletCardTool.swift; sourceTree = "<group>"; };
 		90212E57F3DBCA05D2FE052F /* AnedCacheCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnedCacheCleaner.swift; sourceTree = "<group>"; };
+		90FBE1F9EFC89752F8C1D6E8 /* CJKSymbolsFallback-names.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "CJKSymbolsFallback-names.json"; sourceTree = "<group>"; };
 		935B76A62AACC7625AD00632 /* AppleSDGothicNeo-names.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "AppleSDGothicNeo-names.json"; sourceTree = "<group>"; };
 		93746F5FFB312A2942D67010 /* Archive+Reading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Archive+Reading.swift"; sourceTree = "<group>"; };
 		9456273B08D4B084EC8C777A /* MobileGestaltTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileGestaltTool.swift; sourceTree = "<group>"; };
@@ -742,6 +744,7 @@
 			isa = PBXGroup;
 			children = (
 				935B76A62AACC7625AD00632 /* AppleSDGothicNeo-names.json */,
+				90FBE1F9EFC89752F8C1D6E8 /* CJKSymbolsFallback-names.json */,
 				F9618E3AEBA5802B20350266 /* HiraginoKakuGothic-names.json */,
 				E26696B75CE6E04D8E3AA804 /* PingFangUI-names.json */,
 				CAB785DBAE412605D3DB9499 /* Localizable.strings */,
@@ -902,6 +905,7 @@
 				82C96500CFF2709351008D58 /* AirBeepStopSilence.caf in Resources */,
 				6893802829C8E99006CEBE4F /* AppleSDGothicNeo-names.json in Resources */,
 				33EE1D91A4B2B9490B9C60F1 /* Assets.xcassets in Resources */,
+				A39EC405C47B0D91E7464148 /* CJKSymbolsFallback-names.json in Resources */,
 				4B67ACB904175B25D70187B5 /* HiraginoKakuGothic-names.json in Resources */,
 				186E5489CE4FBF29ADC9293C /* LICENSE.txt in Resources */,
 				05510D16D5ACD7195BA569BA /* Localizable.strings in Resources */,
