@@ -443,6 +443,26 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
         A32(newLoca, (uint32_t)newGlyf.length);
     }
 
+    // Full-width CJK punctuation whose advance should be capped to a half-em.
+    // The system normally compresses these via the GPOS `halt`/`chws` features,
+    // which subsetting drops — so a font with full-em punctuation would leave a
+    // whole empty cell after each mark. Cap to half-em (narrower marks keep
+    // their own width). Mark the kept gids first.
+    uint16_t capUPM = R16(head.ptr + 18);
+    uint8_t *halfWidth = calloc(newCount, 1);
+    if (halfWidth) {
+        for (size_t i = 0; i < mapCount; i++) {
+            uint32_t cp = maps[i].cp;
+            BOOL p = (cp == 0x3001 || cp == 0x3002) ||
+                     (cp >= 0x3008 && cp <= 0x3011) || (cp >= 0x3014 && cp <= 0x301F) ||
+                     (cp >= 0x2018 && cp <= 0x201F) ||
+                     cp == 0xFF01 || cp == 0xFF0C || cp == 0xFF0E || cp == 0xFF1A ||
+                     cp == 0xFF1B || cp == 0xFF1F || cp == 0xFF08 || cp == 0xFF09 ||
+                     cp == 0xFF0D || cp == 0xFF5B || cp == 0xFF5D || cp == 0xFF5E;
+            if (p) { int32_t ng = remap[maps[i].gid]; if (ng >= 0 && ng < (int32_t)newCount) halfWidth[ng] = 1; }
+        }
+    }
+
     // hmtx (all full metrics) + hhea.numberOfHMetrics = newCount.
     NSMutableData *newHmtx = [NSMutableData data];
     for (uint32_t n = 0; n < newCount; n++) {
@@ -455,6 +475,7 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
             size_t off = (size_t)numHMetrics * 4 + (size_t)(g - numHMetrics) * 2;
             lsb = (off + 2 <= hmtx.len) ? RS16(hmtx.ptr + off) : 0;
         }
+        if (halfWidth && halfWidth[n] && capUPM > 0 && adv > capUPM / 2) adv = capUPM / 2;
         A16(newHmtx, adv); A16(newHmtx, (uint16_t)lsb);
     }
 
@@ -616,7 +637,7 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
         m[headOff + 10] = (uint8_t)(adj >> 8); m[headOff + 11] = (uint8_t)adj;
     }
 
-    free(lo); free(keep); free(stack); free(maps); free(remap); free(order);
+    free(lo); free(keep); free(stack); free(maps); free(remap); free(order); free(halfWidth);
     (void)haveHeadDir; (void)headDirPos;
     return out;
 }
