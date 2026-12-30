@@ -485,13 +485,16 @@ static const Range *RangesFor(NSString *script, size_t *nr, BOOL *addHan, BOOL *
     *addHan = NO; *addLatin = NO;
     if ([script isEqualToString:@"latin"]) { *nr = sizeof(kLatin)/sizeof(Range); return kLatin; }
     if ([script isEqualToString:@"han"]) { *addLatin = YES; *nr = sizeof(kHan)/sizeof(Range); return kHan; }
-    // Japanese/Korean replace only their own script (kana / hangul) plus Latin.
-    // Han is NOT included: CJK Han is unified in Unicode but drawn differently
-    // per language, so pulling the imported (Chinese) Han into the Japanese or
-    // Korean slot makes their kanji/hanja look Chinese. Han stays in the Chinese
-    // slot; kanji/hanja keep the device's own Japanese/Korean font.
-    if ([script isEqualToString:@"japanese"]) { *addLatin = YES; *nr = sizeof(kKana)/sizeof(Range); return kKana; }
-    if ([script isEqualToString:@"korean"]) { *addLatin = YES; *nr = sizeof(kHangul)/sizeof(Range); return kHangul; }
+    // Japanese/Korean MUST include Han, not just kana/hangul. The replacement
+    // overwrites the whole Hiragino/AppleSDGothic file; if it lacked the Han
+    // (kanji/hanja) a Japanese/Korean run uses, the layout engine abandons the
+    // font for the ENTIRE run and even the kana/hangul fall back — so nothing
+    // applies. Covering Han keeps the font used for the whole run, so the kana/
+    // hangul do change. (Han being the imported font's shape is unavoidable:
+    // kanji and hanzi share one Unicode code point, so a single font has one Han
+    // design — file-level replacement cannot give region-specific shapes.)
+    if ([script isEqualToString:@"japanese"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kKana)/sizeof(Range); return kKana; }
+    if ([script isEqualToString:@"korean"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kHangul)/sizeof(Range); return kHangul; }
     // Detection-only (no Han/Latin added): "does this font actually have kana /
     // hangul", used to decide which slots a font should auto-fill.
     if ([script isEqualToString:@"kana"]) { *nr = sizeof(kKana)/sizeof(Range); return kKana; }
