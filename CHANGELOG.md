@@ -6,11 +6,9 @@ English | [简体中文](CHANGELOG_ZH-CN.md)
 
 Supports iOS/iPadOS 27.0–27.2.1.
 
-This release fixes many symbols going blank after applying a font.
-
 ### Fixed
 
-- Fixed many symbols (★ ① ②, Roman numerals, math symbols and more) showing up blank after applying a font — applying an English/number font now keeps all of the system's original symbols.
+- Fixed some symbols showing up blank after applying a font.
 
 ## [0.4.7] - 2026-12-31
 
