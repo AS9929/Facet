@@ -459,7 +459,19 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
                      cp == 0xFF01 || cp == 0xFF0C || cp == 0xFF0E || cp == 0xFF1A ||
                      cp == 0xFF1B || cp == 0xFF1F || cp == 0xFF08 || cp == 0xFF09 ||
                      cp == 0xFF0D || cp == 0xFF5B || cp == 0xFF5D || cp == 0xFF5E;
-            if (p) { int32_t ng = remap[maps[i].gid]; if (ng >= 0 && ng < (int32_t)newCount) halfWidth[ng] = 1; }
+            if (!p) continue;
+            uint32_t gid = maps[i].gid;
+            // Only cap when the glyph's ink actually fits in a half-em, so an
+            // opening bracket/quote (ink on the right) is NOT squeezed into the
+            // next character — that overlap looked like garbled text.
+            uint32_t gs = lo[gid], ge = lo[gid + 1];
+            if (ge > gs && gs + 10 <= glyf.len) {
+                int xMax = RS16(glyf.ptr + gs + 6);
+                if (xMax > 0 && xMax <= (int)(capUPM / 2)) {
+                    int32_t ng = remap[gid];
+                    if (ng >= 0 && ng < (int32_t)newCount) halfWidth[ng] = 1;
+                }
+            }
         }
     }
 
@@ -702,6 +714,44 @@ static uint32_t *ExpandRanges(NSString *script, size_t *count) {
 
 uint32_t *FacetFontScriptCodepoints(NSString *script, size_t *count) {
     return ExpandRanges(script, count);
+}
+
+uint32_t *FacetFontAllCodepoints(NSData *font, size_t *count) {
+    *count = 0;
+    const uint8_t *base = font.bytes; size_t total = font.length; uint32_t sfnt = 0;
+    if (!FindSfnt(base, total, 0, &sfnt)) return NULL;
+    Table cmapT; if (!GetTable(base, total, sfnt, "cmap", &cmapT)) return NULL;
+    Cmap c; if (!ChooseCmap(cmapT, &c)) return NULL;
+    __block size_t cap = 4096, n = 0;
+    __block uint32_t *out = malloc(cap * sizeof(uint32_t));
+    if (!out) return NULL;
+    void (^push)(uint32_t) = ^(uint32_t cp) {
+        if (n >= cap) { cap *= 2; uint32_t *t = realloc(out, cap * sizeof(uint32_t)); if (t) out = t; }
+        if (n < cap) out[n++] = cp;
+    };
+    const uint8_t *p = c.sub;
+    if (c.format == 4) {
+        uint16_t segs = R16(p + 6) / 2;
+        const uint8_t *endC = p + 14, *startC = endC + segs * 2 + 2;
+        for (uint16_t s = 0; s < segs; s++) {
+            uint32_t e = R16(endC + s * 2), st = R16(startC + s * 2);
+            if (st == 0xFFFF) continue;
+            for (uint32_t cp = st; cp <= e && cp != 0xFFFF; cp++)
+                if (CmapLookup(&c, cp)) push(cp);
+        }
+    } else if (c.format == 12) {
+        uint32_t ng = R32(p + 12); const uint8_t *g = p + 16;
+        for (uint32_t i = 0; i < ng; i++) {
+            uint32_t sc = R32(g + i * 12), ec = R32(g + i * 12 + 4);
+            if (ec - sc > 0x20000) ec = sc + 0x20000;   // guard against absurd ranges
+            for (uint32_t cp = sc; cp <= ec; cp++) push(cp);
+        }
+    } else if (c.format == 6) {
+        uint16_t first = R16(p + 6), cnt = R16(p + 8);
+        for (uint16_t i = 0; i < cnt; i++) if (R16(p + 10 + i * 2)) push(first + i);
+    }
+    *count = n;
+    return out;
 }
 
 size_t FacetFontScriptCoverage(NSData *font, NSString *script) {

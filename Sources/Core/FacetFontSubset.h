@@ -39,6 +39,12 @@ FOUNDATION_EXPORT NSData *_Nullable FacetFontSubsetTTF(NSData *font,
                                                        size_t count,
                                                        NSError **error);
 
+/// Every Unicode code point the font (face 0) actually maps to a glyph. Used to
+/// keep a big slot's replacement fully covered (so no symbol the font has goes
+/// blank). The returned buffer is malloc'd; `count` receives its length.
+FOUNDATION_EXPORT uint32_t *_Nullable FacetFontAllCodepoints(NSData *font,
+                                                             size_t *count);
+
 /// Convenience: the code points a writing system needs. `script` is one of
 /// "latin", "han", "japanese", "korean". The returned buffer is malloc'd and
 /// must be freed by the caller; `count` receives its length.

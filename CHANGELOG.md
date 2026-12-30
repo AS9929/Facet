@@ -28,6 +28,8 @@ This update brings full, professional font editing and selection: import one fon
 - Fixed Home Screen icons bunching up, overlapping or misaligning after changing the number of columns or rows.
 - Fixed changing the Dock column count disturbing the Home Screen icon layout.
 - Fixed Chinese full-width punctuation leaving an extra empty space after applying a font.
+- Fixed symbols the font actually contains (math signs, enclosed numbers, misc marks, Greek, …) showing blank after applying a Chinese/Korean font — the replacement now carries the font's full coverage.
+- Fixed brackets/parentheses overlapping into the next character.
 - Lock Screen clock font: fixed digits built from shared shapes rendering wrong, and kept tall digits within the clock's height.
 
 ## [0.4.5] - 2026-12-30

@@ -28,9 +28,9 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var script: String? {
         switch self {
         case .regular, .mono, .italic, .battery: return "latin"
-        case .chinese: return "han"
+        case .chinese: return "all"   // full coverage: no symbol the font has goes blank
         case .japanese: return "japanese"
-        case .korean: return "korean"
+        case .korean: return "all"
         case .emoji: return nil
         }
     }
@@ -1303,7 +1303,9 @@ struct SystemFontTool: View {
     // TrueType-outline or the subset came out empty.
     nonisolated private static func subsetForScript(_ raw: Data, _ script: String) -> Data {
         var count = 0
-        guard let cps = FacetFontScriptCodepoints(script, &count), count > 0 else { return raw }
+        let cps = (script == "all") ? FacetFontAllCodepoints(raw, &count)
+                                    : FacetFontScriptCodepoints(script, &count)
+        guard let cps, count > 0 else { return raw }
         defer { free(cps) }
         var err: NSError?
         if let sub = FacetFontSubsetTTF(raw, 0, cps, count, &err), sub.count > 1024 {
