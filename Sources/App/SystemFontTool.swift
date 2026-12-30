@@ -29,7 +29,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
         switch self {
         case .regular, .mono, .italic, .battery: return "latin"
         case .chinese: return "all"   // full coverage: no symbol the font has goes blank
-        case .japanese: return "japanese"
+        case .japanese: return "all"  // full coverage too: keep kana + kanji + every symbol/punctuation
         case .korean: return "all"
         case .emoji: return nil
         }
