@@ -1576,3 +1576,8 @@ Keeping the session in the background leaves it fully open, so returning never r
 "Clock" = "时钟";
 "One-tap (auto). Splits one font by writing system and applies it to English, Chinese, Japanese and Korean, plus the Lock Screen clock and the battery — whatever the font covers. Pick a specific target below to replace only that one." = "一键(自动)。把一个字体按文种拆分,应用到英数、中文、日文、韩文,外加锁屏时钟和电池——字体覆盖到哪些就应用哪些。想单独替换某一项,在下面选对应目标即可。";
 "The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot." = "字体会按文种自动拆分、各自适配到对应槽位,所以多语言大字体也没问题。重启设备后自动恢复默认。";
+"Character size" = "字面大小";
+"Line spacing" = "行距";
+"Reset adjustments" = "重置微调";
+"Adjust (built-in editor)" = "微调(内置编辑器)";
+"Character size resizes the glyphs within their spacing (the “字面”), keeping layout; line spacing loosens or tightens line height. Applied to the next font you apply. Emoji is not affected." = "字面大小在不改变间距的前提下缩放字形(即“字面”),布局不变;行距调松或调紧行高。对之后应用的字体生效。Emoji 不受影响。";

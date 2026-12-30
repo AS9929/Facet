@@ -8,6 +8,7 @@ Supports iOS/iPadOS 27.0–27.2.1.
 
 ### Added
 
+- System font: built-in adjustments — character size (resize glyphs within their spacing) and line spacing — applied to the font you apply.
 - Home Screen: set the app icon size and adjust horizontal and vertical spacing, with values that don't fit limited automatically.
 - Home Screen: option to remove the Dock background.
 - System font: import one font and apply it everywhere in a single tap — English, Chinese, Japanese and Korean text, plus the Lock Screen clock and the battery numbers, based on what the font actually covers. Characters the font does not include keep the current system font. Or pick a single target (e.g. Japanese, or Battery) to replace just that one file.

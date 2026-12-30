@@ -178,6 +178,157 @@ static BOOL WalkComponents(const uint8_t *g, uint32_t len,
     return YES;
 }
 
+// MARK: - font-editor transforms
+
+// Decode a simple glyph's absolute points, scale about its bbox centre, and
+// re-encode as a fresh simple glyph (instructions dropped). Returns nil for a
+// non-simple/empty glyph so the caller copies it unchanged.
+static NSData *ScaleSimpleGlyph(const uint8_t *g, uint32_t len, double s) {
+    if (len < 10) return nil;
+    int nc = RS16(g);
+    if (nc < 0) return nil;                 // composite: caller copies as-is
+    uint32_t off = 10 + (uint32_t)nc * 2;
+    if (off + 2 > len) return nil;
+    int numPts = nc ? R16(g + off - 2) + 1 : 0;
+    uint16_t insLen = R16(g + off); off += 2 + insLen;
+    if (off > len || numPts <= 0) return nil;
+    uint8_t *flags = malloc(numPts); if (!flags) return nil;
+    int fi = 0;
+    while (fi < numPts && off < len) {
+        uint8_t f = g[off++]; flags[fi++] = f;
+        if (f & 0x08) { if (off >= len) break; uint8_t r = g[off++]; while (r-- && fi < numPts) flags[fi++] = f; }
+    }
+    if (fi != numPts) { free(flags); return nil; }
+    double *xs = malloc(sizeof(double) * numPts), *ys = malloc(sizeof(double) * numPts);
+    if (!xs || !ys) { free(flags); free(xs); free(ys); return nil; }
+    int x = 0;
+    for (int i = 0; i < numPts; i++) {
+        uint8_t f = flags[i];
+        if (f & 0x02) { if (off >= len) { free(flags); free(xs); free(ys); return nil; } int d = g[off++]; x += (f & 0x10) ? d : -d; }
+        else if (!(f & 0x10)) { if (off + 2 > len) { free(flags); free(xs); free(ys); return nil; } x += RS16(g + off); off += 2; }
+        xs[i] = x;
+    }
+    int y = 0;
+    for (int i = 0; i < numPts; i++) {
+        uint8_t f = flags[i];
+        if (f & 0x04) { if (off >= len) { free(flags); free(xs); free(ys); return nil; } int d = g[off++]; y += (f & 0x20) ? d : -d; }
+        else if (!(f & 0x20)) { if (off + 2 > len) { free(flags); free(xs); free(ys); return nil; } y += RS16(g + off); off += 2; }
+        ys[i] = y;
+    }
+    // Scale about the ink bbox centre so the glyph grows/shrinks in place.
+    double xmn = 1e18, ymn = 1e18, xmx = -1e18, ymx = -1e18;
+    for (int i = 0; i < numPts; i++) { xmn = fmin(xmn, xs[i]); xmx = fmax(xmx, xs[i]); ymn = fmin(ymn, ys[i]); ymx = fmax(ymx, ys[i]); }
+    double cx = (xmn + xmx) / 2, cy = (ymn + ymx) / 2;
+    int *nx = malloc(sizeof(int) * numPts), *ny = malloc(sizeof(int) * numPts);
+    int bxmn = INT_MAX, bymn = INT_MAX, bxmx = INT_MIN, bymx = INT_MIN;
+    for (int i = 0; i < numPts; i++) {
+        nx[i] = (int)lround(cx + (xs[i] - cx) * s);
+        ny[i] = (int)lround(cy + (ys[i] - cy) * s);
+        bxmn = MIN(bxmn, nx[i]); bxmx = MAX(bxmx, nx[i]); bymn = MIN(bymn, ny[i]); bymx = MAX(bymx, ny[i]);
+    }
+    NSMutableData *out = [NSMutableData data];
+    A16(out, (uint16_t)nc); A16(out, (uint16_t)bxmn); A16(out, (uint16_t)bymn); A16(out, (uint16_t)bxmx); A16(out, (uint16_t)bymx);
+    for (int i = 0; i < nc; i++) A16(out, R16(g + 10 + i * 2));   // endPts unchanged
+    A16(out, 0);   // instructionLength = 0 (drop hinting)
+    NSMutableData *fl = [NSMutableData data], *xd = [NSMutableData data], *yd = [NSMutableData data];
+    int px = 0, py = 0;
+    for (int i = 0; i < numPts; i++) {
+        uint8_t f = flags[i] & 0x01; int dx = nx[i] - px, dy = ny[i] - py;
+        if (dx == 0) f |= 0x10; else if (dx >= -255 && dx <= 255) { f |= 0x02; if (dx > 0) f |= 0x10; uint8_t z = abs(dx); [xd appendBytes:&z length:1]; } else A16(xd, (uint16_t)(int16_t)dx);
+        if (dy == 0) f |= 0x20; else if (dy >= -255 && dy <= 255) { f |= 0x04; if (dy > 0) f |= 0x20; uint8_t z = abs(dy); [yd appendBytes:&z length:1]; } else A16(yd, (uint16_t)(int16_t)dy);
+        [fl appendBytes:&f length:1]; px = nx[i]; py = ny[i];
+    }
+    [out appendData:fl]; [out appendData:xd]; [out appendData:yd];
+    free(flags); free(xs); free(ys); free(nx); free(ny);
+    return out;
+}
+
+NSData *FacetFontEdit(NSData *font, double glyphScale, double lineGapScale, NSError **error) {
+    if (!isfinite(glyphScale) || glyphScale < 0.3 || glyphScale > 2.0) glyphScale = 1.0;
+    if (!isfinite(lineGapScale) || lineGapScale < 0.5 || lineGapScale > 3.0) lineGapScale = 1.0;
+    if (glyphScale == 1.0 && lineGapScale == 1.0) return font;
+    const uint8_t *base = font.bytes; size_t total = font.length; uint32_t sfnt = 0;
+    if (!FindSfnt(base, total, 0, &sfnt)) { if (error) *error = SubErr(@"not a usable sfnt"); return nil; }
+    Table head, maxp, loca, glyf;
+    if (!GetTable(base, total, sfnt, "head", &head) || !GetTable(base, total, sfnt, "maxp", &maxp) ||
+        !GetTable(base, total, sfnt, "loca", &loca) || !GetTable(base, total, sfnt, "glyf", &glyf) ||
+        head.len < 54 || maxp.len < 6) {
+        if (error) *error = SubErr(@"glyf font required for editing"); return nil;
+    }
+    int longLoca = RS16(head.ptr + 50);
+    uint16_t numGlyphs = R16(maxp.ptr + 4);
+    uint32_t *lo = malloc((size_t)(numGlyphs + 1) * sizeof(uint32_t));
+    if (!lo) { if (error) *error = SubErr(@"oom"); return nil; }
+    for (uint32_t i = 0; i <= numGlyphs; i++) lo[i] = longLoca ? R32(loca.ptr + i * 4) : (uint32_t)R16(loca.ptr + i * 2) * 2;
+
+    NSMutableData *newGlyf = [NSMutableData data], *newLoca = [NSMutableData data];
+    A32(newLoca, 0);
+    for (uint32_t g = 0; g < numGlyphs; g++) {
+        uint32_t s0 = lo[g], e0 = lo[g + 1];
+        if (e0 > s0 && e0 <= glyf.len) {
+            NSData *scaled = (glyphScale != 1.0) ? ScaleSimpleGlyph(glyf.ptr + s0, e0 - s0, glyphScale) : nil;
+            if (scaled) [newGlyf appendData:scaled];
+            else [newGlyf appendBytes:glyf.ptr + s0 length:e0 - s0];   // composite/empty: copy
+        }
+        if (newGlyf.length & 1) { uint8_t z = 0; [newGlyf appendBytes:&z length:1]; }
+        A32(newLoca, (uint32_t)newGlyf.length);
+    }
+
+    // Reassemble: replace glyf/loca, patch head (long loca), scale line gap.
+    typedef struct { const char *tag; NSData *d; } T;
+    NSMutableArray<NSDictionary *> *tables = [NSMutableArray array];
+    uint16_t numTables = R16(base + sfnt + 4);
+    for (uint16_t i = 0; i < numTables; i++) {
+        size_t rec = sfnt + 12 + (size_t)i * 16;
+        char tg[5] = {0}; memcpy(tg, base + rec, 4);
+        uint32_t off = R32(base + rec + 8), len = R32(base + rec + 12);
+        if ((size_t)off + len > total) continue;
+        NSData *d;
+        if (!strcmp(tg, "glyf")) d = newGlyf;
+        else if (!strcmp(tg, "loca")) d = newLoca;
+        else if (!strcmp(tg, "head")) {
+            NSMutableData *h = [NSMutableData dataWithBytes:base + off length:len];
+            uint8_t *m = h.mutableBytes; m[8] = m[9] = m[10] = m[11] = 0; m[50] = 0; m[51] = 1; d = h;
+        } else if (!strcmp(tg, "hhea") && lineGapScale != 1.0 && len >= 36) {
+            // Add leading: bump ascent up and descent down by half the extra em each.
+            NSMutableData *h = [NSMutableData dataWithBytes:base + off length:len];
+            uint8_t *m = h.mutableBytes; int upm = R16(head.ptr + 18);
+            int add = (int)lround((lineGapScale - 1.0) * upm / 2.0);
+            int asc = RS16(m + 4) + add, dsc = RS16(m + 6) - add;
+            m[4] = (uint8_t)(asc >> 8); m[5] = (uint8_t)asc; m[6] = (uint8_t)(dsc >> 8); m[7] = (uint8_t)dsc; d = h;
+        } else d = [NSData dataWithBytes:base + off length:len];
+        [tables addObject:@{@"tag": @(tg), @"data": d}];
+    }
+    free(lo);
+    [tables sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [a[@"tag"] compare:b[@"tag"]]; }];
+    uint16_t numT = (uint16_t)tables.count, sr = 16, es = 0;
+    while ((uint16_t)(sr * 2) <= numT * 16) { sr *= 2; es++; }
+    NSMutableData *out = [NSMutableData data];
+    A32(out, 0x00010000); A16(out, numT); A16(out, sr); A16(out, es); A16(out, (uint16_t)(numT * 16 - sr));
+    uint32_t offset = 12 + (uint32_t)numT * 16;
+    NSMutableData *dir = [NSMutableData data], *body = [NSMutableData data];
+    size_t headDir = 0; BOOL haveHead = NO;
+    for (NSDictionary *t in tables) {
+        NSData *d = t[@"data"]; uint32_t len = (uint32_t)d.length;
+        NSMutableData *pad = [d mutableCopy]; while (pad.length & 3) { uint8_t z = 0; [pad appendBytes:&z length:1]; }
+        uint32_t sum = 0; const uint8_t *pb = pad.bytes; for (NSUInteger i = 0; i < pad.length; i += 4) sum += R32(pb + i);
+        uint32_t tagv = R32((const uint8_t *)[t[@"tag"] UTF8String]);
+        if (tagv == 0x68656164u) { headDir = dir.length; haveHead = YES; }
+        A32(dir, tagv); A32(dir, sum); A32(dir, offset); A32(dir, len);
+        [body appendData:d]; APad(body); offset += (len + 3) & ~3u;
+    }
+    [out appendData:dir]; [out appendData:body];
+    if (haveHead) {
+        const uint8_t *fb = out.bytes; uint32_t fsum = 0;
+        for (NSUInteger i = 0; i + 4 <= out.length; i += 4) fsum += R32(fb + i);
+        uint32_t adj = 0xB1B0AFBAu - fsum;
+        uint32_t ho = R32((const uint8_t *)out.bytes + 12 + headDir + 8);
+        uint8_t *m = out.mutableBytes;
+        m[ho + 8] = (uint8_t)(adj >> 24); m[ho + 9] = (uint8_t)(adj >> 16); m[ho + 10] = (uint8_t)(adj >> 8); m[ho + 11] = (uint8_t)adj;
+    }
+    return out;
+}
+
 // MARK: - subset
 
 NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,

@@ -18,6 +18,18 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// In-place font-editor transforms for a single-face glyf TTF (e.g. a subset).
+/// `glyphScale` resizes each glyph's outline about its own centre, keeping the
+/// advance widths, UPM and line metrics — i.e. it changes the visual character
+/// size ("字面") without touching spacing or layout. `lineGapScale` multiplies
+/// the font's line gap to loosen/tighten line spacing (1.0 = unchanged; a value
+/// adds (lineGapScale-1)*em of leading split across ascent/descent). Pass 1.0
+/// to leave either dimension untouched. TrueType-outline fonts only.
+FOUNDATION_EXPORT NSData *_Nullable FacetFontEdit(NSData *font,
+                                                  double glyphScale,
+                                                  double lineGapScale,
+                                                  NSError **error);
+
 /// Builds a subsetted single-face TTF containing only the glyphs reachable from
 /// `codepoints`. `faceIndex` selects a face when `font` is a TTC. Returns nil
 /// and sets `error` on a malformed or unsupported (CFF/no-glyf) font.

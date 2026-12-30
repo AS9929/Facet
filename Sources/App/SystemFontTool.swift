@@ -604,6 +604,8 @@ struct SystemFontTool: View {
     @State private var showingImporter = false
     @State private var showingCustomFontPicker = false
     @AppStorage("facet.font.customReplacePath") private var customReplacePath = ""
+    @AppStorage("facet.font.glyphScale") private var fontGlyphScale = 1.0
+    @AppStorage("facet.font.lineGap") private var fontLineGap = 1.0
     @State private var showingRepoSheet = false
     @State private var feedback: ToolOperationFeedback?
     @State private var isApplying = false
@@ -701,6 +703,18 @@ struct SystemFontTool: View {
                     Text(L("Target Font"))
                 } footer: {
                     Text(L("The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot."))
+                }
+
+                Section {
+                    percentRow(L("Character size"), value: $fontGlyphScale, range: 0.7...1.3)
+                    percentRow(L("Line spacing"), value: $fontLineGap, range: 0.8...2.0)
+                    if fontGlyphScale != 1.0 || fontLineGap != 1.0 {
+                        Button(L("Reset adjustments")) { fontGlyphScale = 1.0; fontLineGap = 1.0 }
+                    }
+                } header: {
+                    Text(L("Adjust (built-in editor)"))
+                } footer: {
+                    Text(L("Character size resizes the glyphs within their spacing (the “字面”), keeping layout; line spacing loosens or tightens line height. Applied to the next font you apply. Emoji is not affected."))
                 }
 
                 if let feedback {
@@ -1068,6 +1082,14 @@ struct SystemFontTool: View {
             if limit > 0 && fontSize > limit { return .exceedsSize(limit: limit) }
         }
         return .ready
+    }
+
+    @ViewBuilder
+    private func percentRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) {
+            LabeledContent(title, value: "\(Int((value.wrappedValue * 100).rounded()))%")
+            Slider(value: value, in: range, step: 0.01)
+        }
     }
 
     @ViewBuilder
@@ -1505,6 +1527,15 @@ struct SystemFontTool: View {
         var work = raw
         if let script = target.script {
             work = subsetForScript(raw, script)
+            // Font-editor adjustments: character size ("字面") and line spacing.
+            let gs = UserDefaults.standard.object(forKey: "facet.font.glyphScale") as? Double ?? 1.0
+            let lg = UserDefaults.standard.object(forKey: "facet.font.lineGap") as? Double ?? 1.0
+            if gs != 1.0 || lg != 1.0 {
+                var editErr: NSError?
+                if let edited = FacetFontEdit(work, gs, lg, &editErr), edited.count > 1024 {
+                    work = edited
+                }
+            }
         }
 
         var candidate: Data?
