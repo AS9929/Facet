@@ -29,7 +29,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
         switch self {
         case .regular, .mono, .italic, .battery: return "latin"
         case .chinese: return "all"   // full coverage: no symbol the font has goes blank
-        case .japanese: return "all"  // full coverage too: keep kana + kanji + every symbol/punctuation
+        case .japanese: return "japanese"
         case .korean: return "all"
         case .emoji: return nil
         }
@@ -40,7 +40,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var collectionNamesResource: String? {
         switch self {
         case .chinese: return "PingFangUI-names"
-        case .japanese: return "HiraginoKakuGothic-names"
+        case .japanese: return "CJKSymbolsFallback-names"
         case .korean: return "AppleSDGothicNeo-names"
         default: return nil
         }
@@ -92,7 +92,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
                 "/System/Library/PrivateFrameworks/FontServices.framework/CorePrivate/PingFangUI.ttc",
             ]
             return paths.first(where: { FileManager.default.fileExists(atPath: $0) }) ?? paths[0]
-        case .japanese: return "/System/Library/Fonts/Core/HiraginoKakuGothic.ttc"
+        case .japanese: return "/System/Library/Fonts/Core/CJKSymbolsFallback.ttc"
         case .korean: return "/System/Library/Fonts/Core/AppleSDGothicNeo.ttc"
         case .battery: return "/System/Library/PrivateFrameworks/UIKitCore.framework/SFProRoundedStatusBar.ttf"
         case .mono: return "/System/Library/Fonts/Core/SFUIMono.ttf"
@@ -106,7 +106,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var originalUPM: Double {
         switch self {
         case .chinese: return 1028
-        case .japanese: return 1069
+        case .japanese: return 2179
         case .korean: return 1000
         case .emoji: return 0
         default: return 2048
@@ -116,7 +116,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var cachedAscent: Double {
         switch self {
         case .chinese: return 884
-        case .japanese: return 880
+        case .japanese: return 2074
         case .korean: return 900
         default: return 1950
         }
@@ -124,7 +124,7 @@ enum SystemFontTarget: String, CaseIterable, Identifiable {
     var cachedDescent: Double {
         switch self {
         case .chinese: return 144
-        case .japanese: return 120
+        case .japanese: return 525
         case .korean: return 300
         default: return 494
         }
@@ -214,6 +214,30 @@ enum SystemFontTemplateStore {
     }
     private static var statusBarRoundedBackupURL: URL {
         docsURL.appendingPathComponent("SFProRoundedStatusBar-original.ttf")
+    }
+    private static var cjkSymbolsFallbackBackupURL: URL {
+        docsURL.appendingPathComponent("CJKSymbolsFallback-original.ttc")
+    }
+
+    // The stock CJKSymbolsFallback is a variable TTC (fvar/gvar). Facet's
+    // FontPatcher replacement keeps fvar but adds a "CYAN" marker table, so an
+    // original is one that has fvar and does NOT carry that marker. Size can't be
+    // used: a page-cache overwrite keeps the sealed file's original byte length.
+    private static func looksLikeOriginalCJKSymbolsFallback(_ data: Data) -> Bool {
+        SystemFontPorter.hasTable(data, "fvar") && !SystemFontPorter.hasTable(data, "CYAN")
+    }
+
+    /// Captures the stock CJKSymbolsFallback.ttc before it is first replaced, so
+    /// the Japanese replacement can be adapted onto the original (keeping its
+    /// fvar/gvar/STAT identity) the way the status-bar/SFUI paths do.
+    static func originalCJKSymbolsFallback() -> Data? {
+        if let data = try? Data(contentsOf: cjkSymbolsFallbackBackupURL),
+           looksLikeOriginalCJKSymbolsFallback(data) { return data }
+        let systemURL = URL(fileURLWithPath: SystemFontTarget.japanese.systemPath)
+        guard let data = try? Data(contentsOf: systemURL),
+              looksLikeOriginalCJKSymbolsFallback(data) else { return nil }
+        try? data.write(to: cjkSymbolsFallbackBackupURL, options: .atomic)
+        return data
     }
 
     // The stock status-bar font is a small (~86 KB) variable font with fvar and
@@ -807,7 +831,12 @@ struct SystemFontTool: View {
                 } header: {
                     Text(L("Custom Path Replacement (Advanced)"))
                 } footer: {
-                    Text(L("Replace the font at any system path with a font you pick — the bytes are written as-is, so pick a complete font that fits. The replacement cannot exceed the original file size. Reverts after reboot."))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L("Replace the font at any system path with a font you pick — the bytes are written as-is, so pick a complete font that fits. The replacement cannot exceed the original file size. Reverts after reboot."))
+                        Text(verbatim: "build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") · \(Bundle.main.object(forInfoDictionaryKey: "FacetBuildStamp") as? String ?? "unstamped")")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 ForEach(catalog.repos) { repo in
@@ -1505,10 +1534,35 @@ struct SystemFontTool: View {
         return (upm: Double(m.unitsPerEm), ascent: Double(m.ascent), descent: Double(abs(m.descent)))
     }
 
+    /// Subset the imported font to one writing system and apply the built-in
+    /// font-editor adjustments (character size "字面" and line spacing).
+    nonisolated static func editedSubset(_ raw: Data, _ script: String) -> Data {
+        var work = subsetForScript(raw, script)
+        let gs = UserDefaults.standard.object(forKey: "facet.font.glyphScale") as? Double ?? 1.0
+        let lg = UserDefaults.standard.object(forKey: "facet.font.lineGap") as? Double ?? 1.0
+        if gs != 1.0 || lg != 1.0 {
+            var editErr: NSError?
+            if let edited = FacetFontEdit(work, gs, lg, &editErr), edited.count > 1024 {
+                work = edited
+            }
+        }
+        return work
+    }
+
+    // NOTE: Facet deliberately does NOT replace Hiragino (HiraginoKakuGothic.ttc).
+    // On a real iOS 27 kernel a large set of common symbols — ★☆①②③㊙○■←→↑↓♡ …
+    // — is rendered from Hiragino, not from a dedicated symbol font. Overwriting
+    // Hiragino with a kana subset blanks every one of them. Japanese kana is
+    // themed only through CJKSymbolsFallback (the kana-only fallback), the same
+    // slot the competing tools use; on the minority of devices whose kana
+    // cascade routes to Hiragino instead, kana stays the system font — an
+    // intentional trade so symbols are never lost.
+
     nonisolated static func prepareFontData(raw: Data, for target: SystemFontTarget) -> Result<Data, FontPrepareError> {
         if target == .regular { _ = SystemFontTemplateStore.originalSFUI() }
         if target == .chinese { _ = SystemFontTemplateStore.originalPingFangUI() }
         if target == .battery { _ = SystemFontTemplateStore.originalStatusBarRounded() }
+        if target == .japanese { _ = SystemFontTemplateStore.originalCJKSymbolsFallback() }
 
         let metrics = effectiveMetrics(for: target)
         let limit = targetFileSize(target)
@@ -1528,20 +1582,28 @@ struct SystemFontTool: View {
         // and each CJK slot gets exactly its own glyphs.
         var work = raw
         if let script = target.script {
-            work = subsetForScript(raw, script)
-            // Font-editor adjustments: character size ("字面") and line spacing.
-            let gs = UserDefaults.standard.object(forKey: "facet.font.glyphScale") as? Double ?? 1.0
-            let lg = UserDefaults.standard.object(forKey: "facet.font.lineGap") as? Double ?? 1.0
-            if gs != 1.0 || lg != 1.0 {
-                var editErr: NSError?
-                if let edited = FacetFontEdit(work, gs, lg, &editErr), edited.count > 1024 {
-                    work = edited
-                }
-            }
+            work = Self.editedSubset(raw, script)
         }
 
         var candidate: Data?
-        if let namesResource = target.collectionNamesResource {
+
+        // Japanese (CJKSymbolsFallback): the stock file is a VARIABLE TTC. The
+        // system instantiates its kana faces through fvar axes, so a replacement
+        // that drops fvar/gvar is rejected on-device (even though it renders in a
+        // plain CTFont test). Adapt the kana subset ONTO the original with the
+        // FontPatcher — this keeps the original's fvar/gvar/STAT and every face
+        // name, exactly like the lara-style tools that work. Falls through to the
+        // fresh-collection path if the pristine original was never captured.
+        if target == .japanese, let original = SystemFontTemplateStore.originalCJKSymbolsFallback() {
+            var patchError: NSString?
+            var patchNote: NSString?
+            if let adapted = fontpatch_adapt(original, work, &patchError, &patchNote),
+               !adapted.isEmpty {
+                candidate = adapted
+            }
+        }
+
+        if candidate == nil, let namesResource = target.collectionNamesResource {
             // Chinese / Japanese / Korean: rebuild the many-face system TTC
             // (PingFang / Hiragino / Apple SD Gothic) around the shared subset.
             let namesURL = Bundle.main.url(forResource: namesResource, withExtension: "json")
@@ -1578,7 +1640,7 @@ struct SystemFontTool: View {
                 return .failure(.message(
                     (patchError as String?) ?? String(format: L("Could not prepare font for %@"), target.title)))
             }
-        } else if var ported = SystemFontPorter.port(work, options: target.portOptions(for: work)) {
+        } else if candidate == nil, var ported = SystemFontPorter.port(work, options: target.portOptions(for: work)) {
             if SystemFontPorter.fitToCachedLineBox(
                 &ported, targetUPM: Int(metrics.upm), cachedAscent: metrics.ascent,
                 cachedDescent: metrics.descent, cjkOnly: false

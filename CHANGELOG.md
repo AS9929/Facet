@@ -6,12 +6,12 @@ English | [简体中文](CHANGELOG_ZH-CN.md)
 
 Supports iOS/iPadOS 27.0–27.2.1.
 
-This release fixes Japanese fonts not taking effect, fixes symbols and punctuation showing blank in Japanese, and completes the Simplified and Traditional Chinese localization.
+This release fixes symbols going blank after applying a font, improves how Japanese kana is applied, and completes the Simplified and Traditional Chinese localization.
 
 ### Fixed
 
-- Fixed symbols and punctuation that the font contains showing up blank after applying a Japanese font — Japanese now keeps the font's full coverage, like Chinese and Korean.
-- Fixed Japanese (kana and kanji) not being applied after importing a font that contains Japanese — it now correctly replaces the font the system actually uses for Japanese.
+- Fixed many symbols (such as ★ ① ②) showing up blank after applying a font.
+- Improved Japanese kana application so it takes effect on more devices.
 - Completed previously English-only text in Settings (Simplified and Traditional Chinese for the Font, Home Screen and Utilities pages).
 
 ## [0.4.6] - 2026-12-31
