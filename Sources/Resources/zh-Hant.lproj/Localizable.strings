@@ -1575,3 +1575,4 @@ Keeping the session in the background leaves it fully open, so returning never r
 "Tap Refresh Lock Screen to see it. If it does not update, reboot." = "點刷新鎖屏即可看到。若未更新,請重開機。";
 "Clock" = "時鐘";
 "One-tap (auto). Splits one font by writing system and applies it to English, Chinese, Japanese and Korean, plus the Lock Screen clock and the battery — whatever the font covers. Pick a specific target below to replace only that one." = "一鍵(自動)。把一個字體按文種拆分,套用到英數、中文、日文、韓文,外加鎖屏時鐘和電池——字體覆蓋到哪些就套用哪些。想單獨替換某一項,在下面選對應目標即可。";
+"The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot." = "字體會按文種自動拆分、各自適配到對應槽位,所以多語言大字體也沒問題。重開機後自動恢復預設。";

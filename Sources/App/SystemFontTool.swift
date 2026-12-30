@@ -681,7 +681,7 @@ struct SystemFontTool: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
-                    if currentTargetSize > 0 {
+                    if currentTargetSize > 0 && target == .emoji {
                         LabeledContent(
                             L("Maximum size"),
                             value: ByteCountFormatter.string(fromByteCount: currentTargetSize, countStyle: .file)
@@ -699,7 +699,7 @@ struct SystemFontTool: View {
                 } header: {
                     Text(L("Target Font"))
                 } footer: {
-                    Text(L("Replacement fonts cannot exceed the original file size. Changes revert after reboot."))
+                    Text(L("The font is automatically split by writing system and each piece is fit to its slot, so a large multi-language font is fine. Changes revert after a reboot."))
                 }
 
                 if let feedback {
@@ -1055,21 +1055,16 @@ struct SystemFontTool: View {
     }
 
     private func evaluateFit(fontSize: Int64, hasCJK: Bool?) -> FontFitEvaluation {
-        let targets: [SystemFontTarget]
-        if target == .chinese {
-            if hasCJK == false { return .missingChineseForTarget }
-            targets = [.chinese]
-        } else if target == .regular {
-            targets = (hasCJK == true) ? [.regular, .chinese] : [.regular]
-        } else {
-            targets = [target]
-        }
-
-        for t in targets {
-            let limit = targetSizes[t] ?? Self.targetFileSize(t)
-            if limit > 0 && fontSize > limit {
-                return .exceedsSize(limit: limit)
-            }
+        // The Chinese target still needs Chinese glyphs to do anything.
+        if target == .chinese && hasCJK == false { return .missingChineseForTarget }
+        // Every target except Emoji is subsetted per writing system before it is
+        // written, so one big multi-script font no longer has to fit the slot —
+        // only its (small) per-script subset does, which prepareFontData checks
+        // and fails gracefully on. So the raw file size is not a blocker here.
+        // Emoji is written as-is, so it still has to fit.
+        if target == .emoji {
+            let limit = targetSizes[.emoji] ?? Self.targetFileSize(.emoji)
+            if limit > 0 && fontSize > limit { return .exceedsSize(limit: limit) }
         }
         return .ready
     }
