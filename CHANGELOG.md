@@ -2,6 +2,26 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
+## [0.4.6] - 2026-12-30
+
+Supports iOS/iPadOS 27.0–27.2.1.
+
+### Added
+
+- Home Screen: set the app icon size and adjust horizontal and vertical spacing, with values that don't fit limited automatically.
+- Home Screen: option to remove the Dock background.
+- Home Screen & Dock tweaks are now remembered and re-applied automatically after the Home Screen refreshes or the device restarts.
+
+### Changed
+
+- Reorganized the Home Screen & Dock tweaks page: each tweak is a single switch with its settings shown inline.
+- Facet keeps its session active when you switch to another app and come back, instead of starting over.
+
+### Fixed
+
+- Fixed Home Screen icons bunching up or overlapping after changing the number of columns or rows.
+- Lock Screen clock font: fixed digits built from shared shapes rendering wrong, and kept tall digits within the clock's height.
+
 ## [0.4.5] - 2026-12-30
 
 Supports iOS/iPadOS 27.0–27.2.1.

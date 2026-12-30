@@ -1236,7 +1236,11 @@
 
 // SpringBoard RemoteCall tool
 "Terminus RemoteCall" = "Terminus 遠端呼叫";
-"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring." = "遠端呼叫本身只需要 Terminus 核心讀寫 + 已驗證的 42 位 socket 載體，不需要沙盒權杖。每次操作會進入 SpringBoard，還原目標執行緒與例外狀態後返回。僅記憶體的變更在重啟 SpringBoard 後還原。";
+"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.
+
+Keeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the background tested fine; the small residual risk depends on the socket state at that moment, so if you ever see a reboot, turn this off." = "RemoteCall 只需要 Terminus 核心讀寫和已驗證的 42 位 socket 載體，不需要沙盒權杖。每個動作進入 SpringBoard，恢復目標執行緒和例外狀態後返回。記憶體改動在登出後還原。
+
+切背景保持工作階段後會一直保持開啟，切回來無需重新初始化（和 Filza 一樣）。實測在背景強制關閉 Facet 沒有重開機；是否出問題取決於那一刻 socket 的狀態，仍有極小殘留風險，萬一遇到重開機就把此項關掉。";
 "Initialize Terminus" = "初始化 Terminus";
 "Run getpid self-test" = "執行 getpid 自我測試";
 "Talking to SpringBoard…" = "正在與 SpringBoard 通訊…";
@@ -1538,3 +1542,20 @@
 "Clock font applied" = "時鐘字型已套用";
 "Set your Lock Screen clock to any style, then reboot to see it." = "把鎖定畫面時鐘設成任意樣式，再重新開機即可看到。";
 "Clock font restored" = "時鐘字型已還原";
+"Icon size & spacing" = "圖示大小與間距";
+"Icon size" = "圖示大小";
+"Horizontal spacing" = "左右間距";
+"Vertical spacing" = "上下間距";
+"Back to 100%" = "恢復 100%";
+"Remove Dock background" = "移除 Dock 背景";
+"Widgets and icon names shrink with tighter spacing. Values that do not fit are limited automatically. Icons inside folders are not changed." = "間距變小時，小工具和圖示名稱會跟著縮小。放不下的數值會自動限制。檔案夾裡的圖示不受影響。";
+"Re-apply automatically after a respring" = "登出後自動重新套用";
+"Re-apply saved tweaks" = "重新套用已儲存的調整";
+"Tick the tweaks you want, set any parameters inline, then apply them all in one SpringBoard session. Applying together avoids the 'reboot required' limit that can trip after a single state-changing RemoteCall. All changes are memory-only and revert after a respring." = "勾選想要的功能，就地設定參數，然後一次性套用到 SpringBoard。所有改動都只在記憶體中，登出後還原。";
+"Tick the tweaks you want, set any parameters inline, then apply them all in one SpringBoard session. All changes live only in SpringBoard's memory, so a respring clears them. With re-apply on, your selected tweaks come back by themselves whenever this page reconnects — after a respring, a reboot, or returning from the background." = "勾選想要的功能，就地設定參數，然後一次性套用到 SpringBoard。所有改動都只在 SpringBoard 記憶體中，登出後就沒了。開啟自動重新套用後，每當此頁面重新連接（登出、重開機或從背景返回）時，你勾選的功能會自己回來。";
+"Keep the kernel session in the background" = "切背景時保持核心工作階段";
+"RemoteCall itself only needs Terminus kernel read/write with the verified 42-bit socket carrier. It does not require sandbox tokens. Each action enters SpringBoard, restores the target thread and exception state, then returns. Memory-only changes revert after a respring.
+
+Keeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the app switcher while it is in the background can reboot the device, so turn this off if you plan to do that." = "RemoteCall 只需要 Terminus 核心讀寫和已驗證的 42 位 socket 載體，不需要沙盒權杖。每個動作進入 SpringBoard，恢復目標執行緒和例外狀態後返回。記憶體改動在登出後還原。
+
+切背景保持工作階段後會一直保持開啟，切回來無需重新初始化（和 Filza 一樣）。如果你打算在 App 處於背景時從多工上滑強制關閉 Facet，可能導致裝置重開機，那就把此項關掉。";

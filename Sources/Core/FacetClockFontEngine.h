@@ -8,6 +8,10 @@
 //  source font's real glyf outlines, drops the layout/variation tables that
 //  mangle swapped glyphs, rebuilds glyf/loca/hmtx per face.
 //
+//  Composite source glyphs are flattened to contours (resolved recursively), so
+//  fonts whose digits are built from components render too. The per-face scale is
+//  clamped to the clock's line box (hhea ascent/descent) so tall fonts can't spill.
+//
 //  scale:   outline size vs the device's own digit height (1.0 = match).
 //  spacing: advance width / gap between characters (1.0 = device tabular width).
 
