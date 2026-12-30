@@ -2,27 +2,31 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
-## [0.4.6] - 2026-12-30
+## [0.4.6] - 2026-12-31
 
 Supports iOS/iPadOS 27.0–27.2.1.
 
+This update brings full, professional font editing and selection: import one font and have Facet apply it across English, Chinese, Japanese and Korean automatically, plus battery-number font support and Lock Screen clock improvements.
+
 ### Added
 
-- System font: built-in adjustments — character size (resize glyphs within their spacing) and line spacing — applied to the font you apply.
-- Home Screen: set the app icon size and adjust horizontal and vertical spacing, with values that don't fit limited automatically.
+- System font, one tap: import a single font and apply it everywhere it has glyphs for — English, Chinese, Japanese, Korean, the Lock Screen clock and the battery numbers — in one go. Characters the font doesn't include keep the current system font.
+- System font: Japanese, Korean and Battery / Status Bar are now targets, and the right font is chosen automatically per language. You can still pick one target to replace just that file.
+- Built-in font editor: adjust character size (how large the glyphs are within their spacing) and line spacing for the font you apply.
+- Home Screen: set app icon size and adjust horizontal and vertical spacing, with values that don't fit limited automatically.
 - Home Screen: option to remove the Dock background.
-- System font: import one font and apply it everywhere in a single tap — English, Chinese, Japanese and Korean text, plus the Lock Screen clock and the battery numbers, based on what the font actually covers. Characters the font does not include keep the current system font. Or pick a single target (e.g. Japanese, or Battery) to replace just that one file.
-- System font: added Japanese, Korean and Battery / Status Bar as targets.
-- Home Screen & Dock tweaks are now remembered and re-applied automatically after the Home Screen refreshes or the device restarts.
+- Home Screen & Dock changes are remembered and re-applied automatically after the Home Screen refreshes or the device restarts.
 
 ### Changed
 
-- Reorganized the Home Screen & Dock tweaks page: each tweak is a single switch with its settings shown inline.
-- Facet keeps its session active when you switch to another app and come back, instead of starting over.
+- Reorganized the Home Screen & Dock page: each tweak is a single switch with its settings shown inline.
+- Facet keeps working when you switch to another app and come back, instead of starting over.
+- Completed the English localization.
 
 ### Fixed
 
-- Fixed Home Screen icons bunching up or overlapping after changing the number of columns or rows.
+- Fixed Home Screen icons bunching up, overlapping or misaligning after changing the number of columns or rows.
+- Fixed changing the Dock column count disturbing the Home Screen icon layout.
 - Lock Screen clock font: fixed digits built from shared shapes rendering wrong, and kept tall digits within the clock's height.
 
 ## [0.4.5] - 2026-12-30
