@@ -355,9 +355,11 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
     A16(f4ends, 0xFFFF); A16(f4starts, 0xFFFF); A16(f4delta, 1); A16(f4range, 0);
     segCount++;
     uint16_t segX2 = segCount * 2;
-    uint16_t searchRange = 2; uint16_t es = 0;
-    while (searchRange * 2 <= segCount) { searchRange *= 2; es++; }
-    searchRange *= 2;
+    // searchRange = 2 * (largest power of two <= segCount); entrySelector =
+    // log2 of that power; rangeShift = 2*segCount - searchRange.
+    uint16_t pow2 = 1; uint16_t es = 0;
+    while ((uint32_t)pow2 * 2 <= segCount) { pow2 *= 2; es++; }
+    uint16_t searchRange = (uint16_t)(pow2 * 2);
     uint16_t rangeShift = segX2 - searchRange;
     NSMutableData *fmt4 = [NSMutableData data];
     uint32_t f4len = 16 + (uint32_t)segX2 * 4 + 2;
@@ -485,6 +487,10 @@ static const Range *RangesFor(NSString *script, size_t *nr, BOOL *addHan, BOOL *
     if ([script isEqualToString:@"han"]) { *addLatin = YES; *nr = sizeof(kHan)/sizeof(Range); return kHan; }
     if ([script isEqualToString:@"japanese"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kKana)/sizeof(Range); return kKana; }
     if ([script isEqualToString:@"korean"]) { *addHan = YES; *addLatin = YES; *nr = sizeof(kHangul)/sizeof(Range); return kHangul; }
+    // Detection-only (no Han/Latin added): "does this font actually have kana /
+    // hangul", used to decide which slots a font should auto-fill.
+    if ([script isEqualToString:@"kana"]) { *nr = sizeof(kKana)/sizeof(Range); return kKana; }
+    if ([script isEqualToString:@"hangul"]) { *nr = sizeof(kHangul)/sizeof(Range); return kHangul; }
     *nr = 0; return NULL;
 }
 

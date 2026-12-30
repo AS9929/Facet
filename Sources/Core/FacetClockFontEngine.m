@@ -168,6 +168,141 @@ static NSData *xformGlyph(SrcFont *s, int gid, double sc, double tx, double ty, 
     return out;
 }
 
+// Build the char->gid map of a device face and, for every gid a source-covered
+// code point points at, remember the source gid to graft in (first char wins).
+static NSDictionary *graftSet(NSDictionary *devCmap, SrcFont *s) {
+    NSMutableDictionary *m = [NSMutableDictionary dictionary];
+    for (NSNumber *cp in devCmap) {
+        NSNumber *sg = s->cmap[cp];
+        if (!sg) continue;
+        NSNumber *gid = devCmap[cp];
+        if (!m[gid]) m[gid] = sg;   // keep original glyph when source lacks it
+    }
+    return m;
+}
+
+NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSError **error) {
+    #define FAILG(msg) do { if (error) *error = [NSError errorWithDomain:@"FacetFontGraft" code:1 userInfo:@{NSLocalizedDescriptionKey: msg}]; return nil; } while (0)
+    SrcFont src;
+    if (!loadSrc(sourceFont, &src)) FAILG(@"the chosen font has no TrueType outlines (use a .ttf, not a CFF/.otf)");
+    if (deviceCollection.length < 12) FAILG(@"could not read the device font");
+    const uint8_t *D = deviceCollection.bytes;
+    if (R32(D) != 0x74746366) FAILG(@"the device font is not a collection");
+    int nF = R32(D + 8); if (nF <= 0 || nF > 128) FAILG(@"unexpected font structure");
+
+    NSArray *drop = @[@"GPOS", @"GSUB", @"GDEF", @"kern", @"morx", @"mort",
+                      @"gvar", @"HVAR", @"MVAR", @"VVAR", @"avar", @"fvar",
+                      @"STAT", @"cvar", @"DSIG"];
+    NSMutableData *out = [NSMutableData data];
+    W32(out, 0x74746366); W32(out, 0x00010000); W32(out, nF);
+    NSUInteger dpos = out.length; for (int i = 0; i < nF; i++) W32(out, 0);
+    NSMutableArray *faceDirs = [NSMutableArray array];
+    // Shared tables (identical byte range reused by several faces) are emitted
+    // once; later faces point at the same output. Keyed by "tag|off|len".
+    NSMutableDictionary *emitted = [NSMutableDictionary dictionary];   // key -> @[pos,len,cksum]
+    NSMutableDictionary *rebuilt = [NSMutableDictionary dictionary];   // "off|len" -> @{glyf,loca}
+    int grafted = 0;
+
+    // Emit a table body once (4-aligned), returning its [pos,len,cksum].
+    NSArray *(^emit)(NSString *, NSData *) = ^NSArray *(NSString *key, NSData *td) {
+        NSArray *cached = emitted[key];
+        if (cached) return cached;
+        uint32_t ck = CKSUM(td); NSUInteger ab = out.length;
+        [out appendData:td];
+        while (out.length & 3) { uint8_t z = 0; [out appendBytes:&z length:1]; }
+        NSArray *rec = @[@(ab), @(td.length), @(ck)];
+        emitted[key] = rec;
+        return rec;
+    };
+
+    for (int fi = 0; fi < nF; fi++) {
+        NSUInteger fo = R32(D + 12 + fi * 4); if (fo + 12 > deviceCollection.length) FAILG(@"corrupt font");
+        int numT = R16(D + fo + 4);
+        NSMutableDictionary *tab = [NSMutableDictionary dictionary];   // tag -> @[off,len]
+        for (int t = 0; t < numT; t++) { const uint8_t *r = D + fo + 12 + t * 16;
+            NSString *tg = [[NSString alloc] initWithBytes:r length:4 encoding:NSASCIIStringEncoding];
+            if (tg) tab[tg] = @[@(R32(r + 8)), @(R32(r + 12))]; }
+        #define TBG(x) ({ NSArray *a = tab[x]; a ? [NSData dataWithBytes:D + [a[0] unsignedIntValue] length:[a[1] unsignedIntValue]] : nil; })
+        NSArray *glyfA = tab[@"glyf"], *locaA = tab[@"loca"], *headA = tab[@"head"], *maxpA = tab[@"maxp"];
+        NSData *cmapD = TBG(@"cmap");
+
+        // Rebuild (or reuse) this face's glyf+loca with the source outlines.
+        NSData *nglyf = nil, *nloca = nil;
+        if (glyfA && locaA && headA && maxpA && cmapD) {
+            NSString *gkey = [NSString stringWithFormat:@"%@|%@", glyfA[0], glyfA[1]];
+            NSDictionary *cached = rebuilt[gkey];
+            if (cached) { nglyf = cached[@"glyf"]; nloca = cached[@"loca"]; }
+            else {
+                NSData *headD = TBG(@"head"), *maxpD = TBG(@"maxp"), *locaD = TBG(@"loca"), *glyfD = TBG(@"glyf");
+                const uint8_t *hd = headD.bytes; int upm = R16(hd + 18), locFmt = S16(hd + 50);
+                int numGlyphs = R16((const uint8_t *)maxpD.bytes + 4);
+                NSDictionary *cmap = parseCmap(cmapD.bytes, cmapD.length);
+                const uint8_t *lo = locaD.bytes;
+                uint32_t *gOff = malloc(sizeof(uint32_t) * (numGlyphs + 1));
+                for (int i = 0; i <= numGlyphs; i++) gOff[i] = locFmt ? R32(lo + i * 4) : R16(lo + i * 2) * 2;
+                const uint8_t *gf = glyfD.bytes;
+                double s = src.upm > 0 ? (double)upm / (double)src.upm : 1.0;
+                NSDictionary *swap = graftSet(cmap, &src);
+                NSMutableData *ng = [NSMutableData data], *nl = [NSMutableData data];
+                for (int g = 0; g < numGlyphs; g++) {
+                    W32(nl, (uint32_t)ng.length);
+                    NSData *gb = nil;
+                    NSNumber *sg = swap[@(g)];
+                    if (sg) {
+                        bool comp; NSData *x = xformGlyph(&src, sg.intValue, s, 0, 0, &comp);
+                        if (x.length > 0) gb = x;   // empty flatten -> keep original
+                    }
+                    if (gb) { [ng appendData:gb]; grafted++; }
+                    else { uint32_t a0 = gOff[g], a1 = gOff[g + 1]; if (a1 > a0 && a1 <= glyfD.length) [ng appendBytes:gf + a0 length:a1 - a0]; }
+                    while (ng.length & 1) { uint8_t z = 0; [ng appendBytes:&z length:1]; }
+                }
+                W32(nl, (uint32_t)ng.length);
+                free(gOff);
+                nglyf = ng; nloca = nl;
+                rebuilt[gkey] = @{@"glyf": ng, @"loca": nl};
+            }
+        }
+
+        // Assemble this face's table directory, reusing shared output tables.
+        NSMutableDictionary *faceTables = [NSMutableDictionary dictionary];  // tag -> key
+        NSMutableArray *recs = [NSMutableArray array];   // @[tag,pos,len,cksum]
+        for (NSString *tg in tab) {
+            if ([drop containsObject:tg]) continue;
+            NSArray *off = tab[tg];
+            NSString *key; NSData *body;
+            if ([tg isEqualToString:@"glyf"] && nglyf) { key = [NSString stringWithFormat:@"glyf|%@|%@", off[0], off[1]]; body = nglyf; }
+            else if ([tg isEqualToString:@"loca"] && nloca) { key = [NSString stringWithFormat:@"loca|%@|%@", off[0], off[1]]; body = nloca; }
+            else if ([tg isEqualToString:@"head"]) {
+                NSMutableData *nh = [TBG(@"head") mutableCopy]; uint8_t *hp = nh.mutableBytes;
+                hp[8] = hp[9] = hp[10] = hp[11] = 0;   // checkSumAdjustment
+                if (nglyf) { hp[50] = 0; hp[51] = 1; }  // indexToLocFormat = long
+                key = [NSString stringWithFormat:@"head|%@|%@", off[0], off[1]]; body = nh;
+            } else { key = [NSString stringWithFormat:@"%@|%@|%@", tg, off[0], off[1]]; body = TBG(tg); }
+            if (!body) continue;
+            NSArray *rec = emit(key, body);
+            [recs addObject:@[tg, rec[0], rec[1], rec[2]]];
+            faceTables[tg] = key;
+        }
+
+        // Face directory: sorted table records.
+        [recs sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] compare:b[0]]; }];
+        int ntab = (int)recs.count;
+        [faceDirs addObject:@(out.length)];
+        int sr = 1, es = 0; while (sr * 2 <= ntab) { sr *= 2; es++; }
+        W32(out, 0x00010000); W16(out, ntab); W16(out, sr * 16); W16(out, es); W16(out, ntab * 16 - sr * 16);
+        for (NSArray *r in recs) {
+            const char *tc = [r[0] UTF8String]; [out appendBytes:tc length:4];
+            W32(out, [r[3] unsignedIntValue]); W32(out, [r[1] unsignedIntValue]); W32(out, [r[2] unsignedIntValue]);
+        }
+        #undef TBG
+    }
+    { uint8_t *ob = out.mutableBytes; for (int i = 0; i < nF; i++) { uint32_t v = [faceDirs[i] unsignedIntValue]; NSUInteger p = dpos + i * 4;
+        ob[p] = v >> 24; ob[p + 1] = v >> 16; ob[p + 2] = v >> 8; ob[p + 3] = v; } }
+    if (grafted == 0) FAILG(@"the chosen font covers none of this font's characters");
+    return out;
+    #undef FAILG
+}
+
 NSData *FacetClockFontGenerate(NSData *deviceCollection, NSData *sourceFont, double scaleP, double spacingP, NSError **error) {
     #define FAIL(msg) do { if (error) *error = [NSError errorWithDomain:@"FacetClockFont" code:1 userInfo:@{NSLocalizedDescriptionKey: msg}]; return nil; } while (0)
     if (scaleP <= 0.05) scaleP = 1.0; if (spacingP <= 0.05) spacingP = 1.0;

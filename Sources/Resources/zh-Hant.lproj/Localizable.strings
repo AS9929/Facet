@@ -1559,3 +1559,19 @@ Keeping the session in the background leaves it fully open, so returning never r
 Keeping the session in the background leaves it fully open, so returning never re-initializes it (the same as Filza). Force-closing Facet from the app switcher while it is in the background can reboot the device, so turn this off if you plan to do that." = "RemoteCall 只需要 Terminus 核心讀寫和已驗證的 42 位 socket 載體，不需要沙盒權杖。每個動作進入 SpringBoard，恢復目標執行緒和例外狀態後返回。記憶體改動在登出後還原。
 
 切背景保持工作階段後會一直保持開啟，切回來無需重新初始化（和 Filza 一樣）。如果你打算在 App 處於背景時從多工上滑強制關閉 Facet，可能導致裝置重開機，那就把此項關掉。";
+"Japanese" = "日文";
+"Korean" = "韓文";
+"Updates Japanese UI text (kana and kanji) only." = "僅更新日文介面文字(假名與漢字)。";
+"Updates Korean UI text (Hangul and Hanja) only." = "僅更新韓文介面文字(諺文與漢字)。";
+"Main system font (auto). One font is split by writing system — it also updates Chinese, Japanese and Korean when those glyphs are present." = "主系統字體(自動)。一個字體會按文種拆分——當包含相應字形時,也會一併更新中文、日文和韓文。";
+"Battery / Status Bar" = "電池 / 狀態列";
+"Changes the status-bar battery percentage and the other rounded status-bar numbers." = "更換狀態列電池百分比以及狀態列裡其他圓體數字的字體。";
+"Also apply to Battery / Status Bar" = "同時套用到電池 / 狀態列";
+"Apply to Clock & Battery" = "套用到時鐘與電池";
+"With this on, the same font is also used for the status-bar battery numbers (its digits are extracted automatically)." = "開啟後,同一個字體也會用於狀態列電池數字(自動抽取其中的數字字形)。";
+"Clock font applied; battery font failed" = "時鐘字體已套用;電池字體失敗";
+"The Lock Screen clock was updated, but the battery font could not be applied." = "鎖屏時鐘已更新,但電池字體未能套用。";
+"Clock & battery font applied" = "時鐘與電池字體已套用";
+"Tap Refresh Lock Screen to see it. If it does not update, reboot." = "點刷新鎖屏即可看到。若未更新,請重開機。";
+"Clock" = "時鐘";
+"One-tap (auto). Splits one font by writing system and applies it to English, Chinese, Japanese and Korean, plus the Lock Screen clock and the battery — whatever the font covers. Pick a specific target below to replace only that one." = "一鍵(自動)。把一個字體按文種拆分,套用到英數、中文、日文、韓文,外加鎖屏時鐘和電池——字體覆蓋到哪些就套用哪些。想單獨替換某一項,在下面選對應目標即可。";

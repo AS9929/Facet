@@ -29,4 +29,17 @@ NSData *_Nullable FacetClockFontGenerate(NSData *deviceCollection,
                                          double spacing,
                                          NSError *_Nullable *_Nullable error);
 
+/// Grafts `sourceFont`'s outlines into the device's real `deviceCollection`
+/// (a system TTC such as HiraginoKakuGothic.ttc or AppleSDGothicNeo.ttc),
+/// keeping every face name, the cmap, the glyph numbering and the overall
+/// structure, and swapping only the outlines of glyphs whose code points the
+/// source font covers (every other glyph keeps the device original, so nothing
+/// the source lacks goes blank). Variable/layout tables are dropped. Shared
+/// glyph tables across faces are rebuilt once, so the result does not balloon.
+/// This preserves what the system font cache expects, which a freshly rebuilt
+/// collection does not — the latter renders blank after an in-place overwrite.
+NSData *_Nullable FacetSystemFontGraft(NSData *deviceCollection,
+                                       NSData *sourceFont,
+                                       NSError *_Nullable *_Nullable error);
+
 NS_ASSUME_NONNULL_END
