@@ -583,6 +583,11 @@ final class KRWSystemToolBackend: SystemToolBackend {
             let trailerStart = out.count - 32
             var tableOffset: UInt64 = 0
             for i in 0..<8 { tableOffset = (tableOffset << 8) | UInt64(out[trailerStart + 16 + i]) }
+            // A damaged trailer can point the offset table outside the plist;
+            // never slice out of bounds — fall back to plain zero padding.
+            guard tableOffset <= UInt64(trailerStart) else {
+                return data + Data(repeating: 0, count: gap)
+            }
             let table = out.subdata(in: (Int(tableOffset)..<trailerStart))
             var trailer = out.subdata(in: trailerStart..<out.count)
             let newOffset = tableOffset + UInt64(gap)
