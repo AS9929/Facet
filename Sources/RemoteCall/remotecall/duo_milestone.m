@@ -2482,8 +2482,14 @@ static BOOL RCDuoRunOverlay(
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
     const char *path = imagePath.fileSystemRepresentation;
+    if (!path) return NO;
     size_t pathLength = strlen(path) + 1;
-    if (pathLength >= sizeof(table)) return NO;
+    // Reserve room for every fixed string below before copying, so a long
+    // bundle path can never make the appends overflow the stack buffer.
+    const size_t fixedBytes =
+        sizeof("position.x") + sizeof("position.y") + sizeof("x") +
+        sizeof("y") + sizeof("2.4") + sizeof("3.2") + sizeof("star.fill");
+    if (pathLength > sizeof(table) - fixedBytes) return NO;
     memcpy(table, path, pathLength);
     length = pathLength;
 #define RC_DUO_APPEND_TEXT(variable, text) \
