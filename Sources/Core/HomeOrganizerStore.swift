@@ -9,7 +9,49 @@
 //
 
 import Foundation
+import Security
 import SwiftUI
+
+/// Stores the OpenAI-compatible API key in the Keychain instead of the
+/// UserDefaults config blob. The non-secret fields stay in UserDefaults.
+private enum OrganizerKeychain {
+    private static let service = "com.huami.facet.homeorganizer"
+    private static let account = "apiKey"
+
+    private static var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    static func load() -> String {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data,
+              let value = String(data: data, encoding: .utf8) else { return "" }
+        return value
+    }
+
+    static func save(_ value: String) {
+        let data = Data(value.utf8)
+        let query = baseQuery
+        let attributes: [String: Any] = [kSecValueData as String: data]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = query
+            add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            _ = SecItemAdd(add as CFDictionary, nil)
+        }
+    }
+
+    static func delete() {
+        _ = SecItemDelete(baseQuery as CFDictionary)
+    }
+}
 
 enum HomeOrganizerError: LocalizedError {
     case io(String)
@@ -396,15 +438,39 @@ final class HomeOrganizerStore {
     // MARK: - API Config Persistence
 
     func loadAPIConfig() -> OrganizerAPIConfig {
-        guard let data = UserDefaults.standard.data(forKey: apiConfigKey),
-              let cfg = try? JSONDecoder().decode(OrganizerAPIConfig.self, from: data) else {
-            return OrganizerAPIConfig()
+        var cfg = OrganizerAPIConfig()
+        var hadPlaintextKey = false
+        if let data = UserDefaults.standard.data(forKey: apiConfigKey),
+           let stored = try? JSONDecoder().decode(OrganizerAPIConfig.self, from: data) {
+            cfg = stored
+            hadPlaintextKey = !stored.apiKey.isEmpty
         }
+        let keychainKey = OrganizerKeychain.load()
+        if !keychainKey.isEmpty {
+            cfg.apiKey = keychainKey
+        } else if !cfg.apiKey.isEmpty {
+            // Move a legacy plaintext key into the Keychain.
+            OrganizerKeychain.save(cfg.apiKey)
+        }
+        // Never leave a plaintext copy in UserDefaults once the key is in the Keychain.
+        if hadPlaintextKey { persistConfig(cfg) }
         return cfg
     }
 
     func saveAPIConfig(_ cfg: OrganizerAPIConfig) {
-        if let data = try? JSONEncoder().encode(cfg) {
+        if cfg.apiKey.isEmpty {
+            OrganizerKeychain.delete()
+        } else {
+            OrganizerKeychain.save(cfg.apiKey)
+        }
+        persistConfig(cfg)
+    }
+
+    /// Non-secret config only: the API key is stored in the Keychain.
+    private func persistConfig(_ cfg: OrganizerAPIConfig) {
+        var redacted = cfg
+        redacted.apiKey = ""
+        if let data = try? JSONEncoder().encode(redacted) {
             UserDefaults.standard.set(data, forKey: apiConfigKey)
         }
     }
