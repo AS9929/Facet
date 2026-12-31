@@ -1618,6 +1618,7 @@ static void RCInitializePACSigner(RCDuoPACSigner *signer) {
 }
 
 static void RCDestroyPACSigner(RCDuoPACSigner *signer) {
+    if (!signer) return;
     if (MACH_PORT_VALID(signer->thread)) {
         kern_return_t kr = thread_terminate(signer->thread);
         if (kr != KERN_SUCCESS) {
@@ -1654,6 +1655,10 @@ static BOOL RCPreparePACSigner(uint64_t selfTask,
                                uint64_t ropKey, uint64_t jopKey,
                                RCDuoPACSigner *signer, NSError **error) {
     const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
+    if (!signer) {
+        if (error) *error = RCError(34, @"missing PAC signer context");
+        return NO;
+    }
     RCInitializePACSigner(signer);
     if (![NSProcessInfo.processInfo.arguments
             containsObject:@"--rc-pac-signer-suspended-legacy"])
@@ -1721,6 +1726,11 @@ static BOOL RCExecutePACSigner(RCDuoPACSigner *signer,
                                uint64_t second, uint64_t secondModifier,
                                uint64_t *signedFirst, uint64_t *signedSecond,
                                NSError **error) {
+    if (!signer || !signedFirst || !signedSecond) {
+        if (error) *error = RCError(34,
+            @"missing PAC signer context or output pointers");
+        return NO;
+    }
     if (signer->cooperative)
         return RCExecuteCooperativePACSigner(
             signer, first, firstModifier, second, secondModifier,
@@ -1963,6 +1973,11 @@ static BOOL RCExecuteCooperativePACSignerWithJOPHashes(
     uint64_t *signedFirst, uint64_t *signedSecond,
     uint64_t *originalJOPHash, uint64_t *redirectedJOPHash,
     NSError **error) {
+    if (!signer || !signedFirst || !signedSecond) {
+        if (error) *error = RCError(34,
+            @"missing cooperative PAC signer context or output pointers");
+        return NO;
+    }
     RCDuoCoopPACContext *context = signer->cooperative;
     if (!context || !MACH_PORT_VALID(signer->thread) ||
         atomic_load_explicit(&context->phase, memory_order_acquire) != 1) {
@@ -3118,7 +3133,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
             &targetGetpid, &operationError, @"getpid")) goto cleanup;
     RCLog(logger,
           @"RC DUO PAC prepared thread=0x%016llx cooperative=%d has_local_pac=%d self_slide=0x%08x target_slide=0x%08x target_getpid=0x%016llx",
-          pacSigner.kernelThread, hasLocalPAC ? 1 : 0, hasLocalPAC ? 1 : 0,
+          pacSigner.kernelThread, pacSigner.cooperative != NULL ? 1 : 0,
+          hasLocalPAC ? 1 : 0,
           selfSharedCacheSlide, targetSharedCacheSlide, targetGetpid);
     if ([NSProcessInfo.processInfo.arguments
             containsObject:@"--rc-worker-getpid-preflight"]) {

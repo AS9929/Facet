@@ -219,7 +219,7 @@ static BOOL RCIOExchange(RCDuoWorkerIO *io, RCDuoWorkerOp operation,
                           void *output, size_t length,
                           int32_t *remoteStatus, NSError **error) {
     if (!io || io->fd < 0 || io->sequence == UINT32_MAX ||
-        io->pendingScriptSequence != 0) {
+        io->pendingScriptSequence != 0 || io->postWakeScriptSequence != 0) {
         if (error) *error = RCIOError(1, @"worker I/O is disconnected");
         return NO;
     }
@@ -379,7 +379,7 @@ BOOL RCDuoWorkerIORead(RCDuoWorkerIO *io, uint64_t address,
 
 BOOL RCDuoWorkerIOReadSessionBegin(RCDuoWorkerIO *io, NSError **error) {
     if (!io || io->fd < 0 || io->readSessionActive ||
-        io->pendingScriptSequence) {
+        io->pendingScriptSequence || io->postWakeScriptSequence) {
         if (error) *error = RCIOError(19,
             @"invalid worker read-session begin");
         return NO;
@@ -392,7 +392,7 @@ BOOL RCDuoWorkerIOReadSessionBegin(RCDuoWorkerIO *io, NSError **error) {
 
 BOOL RCDuoWorkerIOReadSessionEnd(RCDuoWorkerIO *io, NSError **error) {
     if (!io || io->fd < 0 || !io->readSessionActive ||
-        io->pendingScriptSequence) {
+        io->pendingScriptSequence || io->postWakeScriptSequence) {
         if (error) *error = RCIOError(20,
             @"invalid worker read-session end");
         return NO;
@@ -436,7 +436,8 @@ BOOL RCDuoWorkerIOQuiesce(RCDuoWorkerIO *io, NSError **error) {
 BOOL RCDuoWorkerIOTROBegin(RCDuoWorkerIO *io,
                             const RCDuoTROPlan *plan, NSError **error) {
     if (!io || io->fd < 0 || io->sequence == UINT32_MAX ||
-        io->pendingScriptSequence || !plan || plan->reserved) {
+        io->pendingScriptSequence || io->postWakeScriptSequence ||
+        !plan || plan->reserved) {
         if (error) *error = RCIOError(10, @"invalid TRO script session");
         return NO;
     }
