@@ -1344,6 +1344,7 @@ Keeping the session in the background leaves it fully open, so returning never r
 
 // Offline kernelcache import
 "Import kernelcache (offline)" = "导入 kernelcache（离线）";
+"Not a valid kernelcache: %@" = "不是有效的内核缓存：%@";
 "Could not read this device's model and build." = "读不到本机的机型和 build 号。";
 "The selected file is too small to be a kernelcache." = "所选文件太小，不像 kernelcache。";
 "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it." = "已导入 %@ / %@ 的 kernelcache。初始化内核读写即可使用。";

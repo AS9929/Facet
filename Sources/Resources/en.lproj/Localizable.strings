@@ -1404,6 +1404,7 @@ Keeping the session in the background leaves it fully open, so returning never r
 "Log" = "Log";
 "%@ is already at its default." = "%@ is already at its default.";
 "Import kernelcache (offline)" = "Import kernelcache (offline)";
+"Not a valid kernelcache: %@" = "Not a valid kernelcache: %@";
 "Could not read this device's model and build." = "Could not read this device's model and build.";
 "The selected file is too small to be a kernelcache." = "The selected file is too small to be a kernelcache.";
 "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it." = "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it.";

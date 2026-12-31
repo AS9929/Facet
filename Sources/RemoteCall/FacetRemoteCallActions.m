@@ -640,6 +640,7 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
 BOOL FacetRCActionPerformanceHUD(RCDuoRemoteContext *remote, int mode,
                                  NSError **error) {
     const uint64_t hudFlag = 0x10000000ULL;
+    if (mode > 16) mode = 16;
     uint64_t flags = 0;
     if (!FacetRCCall(remote, "CARenderServerGetDebugFlags",
                      (uint64_t[]){0}, 1, &flags, error))
@@ -660,6 +661,8 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
                                  int rows, NSError **error) {
     if (columns < 1) columns = 1;
     if (rows < 1) rows = 1;
+    if (columns > 30) columns = 30;   // SpringBoard's layout ranges, same as dock columns
+    if (rows > 30) rows = 30;
     uint64_t cls = FacetRCClass(remote, "SBIconController");
     uint64_t controller = 0;
     if (!cls || !FacetRCMsg(remote, cls, "sharedInstance", 0, 0, 0, 0,
@@ -849,7 +852,14 @@ BOOL FacetRCActionAnimationSpeed(RCDuoRemoteContext *remote,
                                  NSString *coefficient, NSError **error) {
     uint64_t layer = FacetRCHomeFolderViewLayer(remote, error);
     if (!layer) return NO;
-    const char *coeff = (coefficient.length ? coefficient : @"1").UTF8String;
+    // The coefficient arrives as a decimal string. Parse, bound and re-format
+    // it here so KVC can never receive NaN / a negative / an absurd multiplier.
+    double value = coefficient.length ? coefficient.doubleValue : 1.0;
+    if (!isfinite(value)) value = 1.0;
+    if (value < 0.05) value = 0.05;
+    if (value > 20.0) value = 20.0;
+    char coeff[32];
+    snprintf(coeff, sizeof(coeff), "%.4f", value);
     BOOL ok = FacetRCSetLayerKeyPathNumber(remote, layer, "speed", coeff, error);
     if (!ok && error && !*error)
         *error = FacetRCActionError(@"Could not set the animation speed");
