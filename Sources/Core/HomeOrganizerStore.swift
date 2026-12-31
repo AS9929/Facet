@@ -968,6 +968,20 @@ final class HomeOrganizerStore {
         return url
     }
 
+    /// Reads a response body line by line and aborts once `limit` bytes have
+    /// been exceeded. Re-adding "\n" keeps JSON whitespace valid for the parser.
+    private static func boundedBody(_ bytes: URLSession.AsyncBytes, limit: Int) async throws -> Data {
+        var data = Data()
+        for try await line in bytes.lines {
+            if data.count + line.utf8.count > limit {
+                throw HomeOrganizerError.api(L("AI response is too large."))
+            }
+            data.append(contentsOf: line.utf8)
+            data.append(0x0A)
+        }
+        return data
+    }
+
     private static func isValidHeaderName(_ name: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
         return !name.isEmpty && name.unicodeScalars.allSatisfy { allowed.contains($0) }
@@ -1013,11 +1027,16 @@ final class HomeOrganizerStore {
         req.httpMethod = "GET"
         applyRequestHeaders(&req, config: config)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            let msg = String(data: data, encoding: .utf8) ?? ""
+            var msg = ""
+            for try await line in bytes.lines {
+                msg += line
+                if msg.count > 300 { break }
+            }
             throw HomeOrganizerError.api("HTTP \(http.statusCode): \(msg.prefix(160))")
         }
+        let data = try await Self.boundedBody(bytes, limit: Self.maxResponseBytes)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw HomeOrganizerError.api(L("Could not parse model list."))
         }
@@ -1065,6 +1084,12 @@ final class HomeOrganizerStore {
     }
 
     // MARK: - OpenAI-Compatible SSE Streaming Client (with Reasoning / Thinking Support)
+
+    /// Upper bounds for a single AI response so a misbehaving endpoint cannot
+    /// grow memory without limit. Streaming counts characters, non-streaming
+    /// counts bytes.
+    private static let maxResponseCharacters = 4 * 1024 * 1024
+    private static let maxResponseBytes = 8 * 1024 * 1024
 
     func requestAIOrganize(
         config: OrganizerAPIConfig,
@@ -1184,10 +1209,15 @@ final class HomeOrganizerStore {
 
             var nonSSELines: [String] = []
             var sawSSE = false
+            var receivedCharacters = 0
 
             for try await line in bytes.lines {
                 let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty { continue }
+                receivedCharacters += trimmed.count
+                if receivedCharacters > Self.maxResponseCharacters {
+                    throw HomeOrganizerError.api(L("AI response is too large."))
+                }
                 guard trimmed.hasPrefix("data:") else {
                     if !sawSSE { nonSSELines.append(trimmed) }
                     continue
@@ -1229,11 +1259,18 @@ final class HomeOrganizerStore {
             }
         } else {
             // Non-streaming mode (stream: false): parse a single JSON response.
-            let (data, response) = try await URLSession.shared.data(for: req)
+            // Read line by line with a byte cap instead of buffering an
+            // unbounded body; JSON whitespace tolerates the re-joined lines.
+            let (bytes, response) = try await URLSession.shared.bytes(for: req)
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                let msg = String(data: data, encoding: .utf8) ?? ""
+                var msg = ""
+                for try await line in bytes.lines {
+                    msg += line
+                    if msg.count > 300 { break }
+                }
                 throw HomeOrganizerError.api("HTTP \(http.statusCode): \(msg.prefix(200))")
             }
+            let data = try await Self.boundedBody(bytes, limit: Self.maxResponseBytes)
             guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let choices = obj["choices"] as? [[String: Any]],
                   let first = choices.first else {

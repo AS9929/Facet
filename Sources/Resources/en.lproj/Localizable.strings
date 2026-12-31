@@ -546,6 +546,7 @@
 "Enable Header" = "Enable Header";
 "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode.";
 "Extra body JSON must be a JSON object." = "Extra body JSON must be a JSON object.";
+"AI response is too large." = "AI response is too large.";
 "Could not parse AI response." = "Could not parse AI response.";
 
 "Cellular label" = "Cellular label";

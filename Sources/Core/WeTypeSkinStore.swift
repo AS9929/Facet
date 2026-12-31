@@ -167,9 +167,11 @@ final class WeTypeSkinStore {
     @discardableResult
     func saveThemeCopy(of archiveURL: URL) -> URL? {
         let fm = FileManager.default
+        let filename = archiveURL.lastPathComponent
+        guard !filename.isEmpty, filename != ".", filename != "..", !filename.contains("/") else { return nil }
         try? fm.createDirectory(at: themesDirectory, withIntermediateDirectories: true)
         let base = archiveURL.deletingPathExtension().lastPathComponent
-        var dest = themesDirectory.appendingPathComponent(archiveURL.lastPathComponent)
+        var dest = themesDirectory.appendingPathComponent(filename)
         var n = 2
         while fm.fileExists(atPath: dest.path) {
             dest = themesDirectory.appendingPathComponent("\(base) \(n).zip")

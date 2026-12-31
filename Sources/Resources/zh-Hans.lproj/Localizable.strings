@@ -548,6 +548,7 @@
 "Enable Header" = "启用请求头";
 "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "同名请求头会覆盖默认值。例如接入 OpenCode 时可添加 x-opencode-session 和 User-Agent（左滑可删除）。";
 "Extra body JSON must be a JSON object." = "额外请求体必须是合法的 JSON 对象。";
+"AI response is too large." = "AI 返回内容过大。";
 "Could not parse AI response." = "无法解析 AI 返回内容。";
 
 "Cellular label" = "主卡标签";
