@@ -651,7 +651,14 @@ final class WeTypeSkinStore {
                !g[index].unicodeScalars.contains("\u{FFFD}") {
                 name = g[index]
             }
-            if (name as NSString).pathComponents.contains("..") { continue }
+            // Windows-built packs separate paths with "\" (which pathComponents
+            // does not treat as a separator), and absolute entries must never
+            // be accepted either. Match by basename only, after normalization.
+            name = name.replacingOccurrences(of: "\\", with: "/")
+            let parts = name.split(separator: "/", omittingEmptySubsequences: true)
+            let hasDrivePrefix = name.count >= 2 && name[name.index(after: name.startIndex)] == ":"
+            if name.hasPrefix("/") || hasDrivePrefix || parts.isEmpty
+                || parts.contains(where: { $0 == "." || $0 == ".." }) { continue }
             guard entry.uncompressedSize <= UInt64(maxFileBytes) else { continue }
             var data = Data()
             _ = try? archive.extract(entry) { data.append($0) }

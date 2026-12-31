@@ -1049,6 +1049,7 @@
 "Sort By" = "排序方式";
 "Copy Current Path" = "复制当前路径";
 "Copy Path" = "复制路径";
+"File is too large to preview (limit 32 MB)." = "文件过大，无法预览（上限 32 MB）。";
 "File Info" = "文件信息";
 "View Mode" = "查看方式";
 "Path" = "路径";

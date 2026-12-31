@@ -956,6 +956,18 @@ final class HomeOrganizerStore {
         return base
     }
 
+    /// Only http(s) endpoints are valid for the OpenAI-compatible client.
+    /// Without this a typo like `file:///...` or `ftp://...` would either be
+    /// silently fetched as a local file or fail with an opaque URLSession error.
+    private static func validatedHTTPURL(_ raw: String) throws -> URL {
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            throw HomeOrganizerError.api(L("Invalid API URL."))
+        }
+        return url
+    }
+
     private static func isValidHeaderName(_ name: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
         return !name.isEmpty && name.unicodeScalars.allSatisfy { allowed.contains($0) }
@@ -996,9 +1008,7 @@ final class HomeOrganizerStore {
             let suffix = path.isEmpty ? "/models" : (path.hasPrefix("/") ? path : "/" + path)
             urlString = base + suffix
         }
-        guard let url = URL(string: urlString) else {
-            throw HomeOrganizerError.api(L("Invalid API URL."))
-        }
+        let url = try Self.validatedHTTPURL(urlString)
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         applyRequestHeaders(&req, config: config)
@@ -1071,9 +1081,7 @@ final class HomeOrganizerStore {
         }
 
         let endpoint = normalizedBaseURL(config.baseURL) + "/chat/completions"
-        guard let url = URL(string: endpoint) else {
-            throw HomeOrganizerError.api(L("Invalid API URL."))
-        }
+        let url = try Self.validatedHTTPURL(endpoint)
 
         let style = config.stylePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let systemPrompt = (style.isEmpty ? Self.defaultStylePrompt : style) + "\n\n" + Self.fixedProtocol

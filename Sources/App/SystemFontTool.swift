@@ -551,10 +551,18 @@ final class SystemFontCatalogStore: ObservableObject {
 
     func localCacheURL(for entry: FontRepoEntry, repoName: String, isEmoji: Bool) -> URL? {
         guard let remoteURL = URL(string: entry.url) else { return nil }
+        // feed.name comes from the remote fonts.json and lastPathComponent from
+        // its entry URLs. Neither may resolve to "." / ".." or escape the cache.
+        let rawName = remoteURL.lastPathComponent
+        guard !rawName.isEmpty, rawName != ".", rawName != "..", !rawName.contains("/") else { return nil }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let root = docs.appendingPathComponent(isEmoji ? "EmojiRepos" : "FontRepos", isDirectory: true)
-            .appendingPathComponent(Self.sanitize(repoName), isDirectory: true)
-        return root.appendingPathComponent(remoteURL.lastPathComponent)
+        let reposRoot = docs.appendingPathComponent(isEmoji ? "EmojiRepos" : "FontRepos", isDirectory: true)
+        let root = reposRoot.appendingPathComponent(Self.sanitize(repoName), isDirectory: true)
+        let dest = root.appendingPathComponent(Self.sanitize(rawName))
+        let rootPath = root.standardizedFileURL.path
+        let destPath = dest.standardizedFileURL.path
+        guard destPath.hasPrefix(rootPath + "/"), destPath != rootPath else { return nil }
+        return dest
     }
 
     func download(_ entry: FontRepoEntry, repoName: String, isEmoji: Bool) async throws -> URL {
@@ -582,7 +590,11 @@ final class SystemFontCatalogStore: ObservableObject {
 
     private static func sanitize(_ name: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
-        return String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        let cleaned = String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        // A component made only of dots ("", ".", "..", "...") would either
+        // vanish or resolve to a parent directory when appended to a URL.
+        if cleaned.isEmpty || cleaned.allSatisfy({ $0 == "." }) { return "_" }
+        return cleaned
     }
 
     private static func loadLocalFonts() -> [ImportedLocalFont] {
