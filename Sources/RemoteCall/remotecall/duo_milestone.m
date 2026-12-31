@@ -189,6 +189,7 @@ struct RCDuoRemoteContext {
     uint64_t stringBuffer;
     NSUInteger stringBufferCapacity;
     NSUInteger stringBufferUsed;
+    NSUInteger stringBytesAllocated;   // cumulative remote spill buffers
     krw_log_block_t logger;
 };
 
@@ -2084,8 +2085,9 @@ static BOOL RCDuoRemoteDispatch(
     const uint64_t *calleeSavedData, NSUInteger calleeSavedCount,
     uint64_t *result, krw_log_block_t logger, NSError **error,
     NSString *label) {
-    if (!*pendingActive || !function || argumentCount > 8 ||
-        calleeSavedCount > 10) {
+    if (!pending || !pendingActive || !*pendingActive || !function ||
+        argumentCount > 8 || (argumentCount && !arguments) ||
+        calleeSavedCount > 10 || (calleeSavedCount && !calleeSavedData)) {
         if (error) *error = RCError(160,
             [NSString stringWithFormat:@"invalid remote dispatch %@", label]);
         return NO;
@@ -2191,6 +2193,11 @@ static BOOL RCDuoRemoteMessage(
     NSUInteger argumentCount, uint64_t a1, uint64_t a2, uint64_t a3,
     uint64_t a4, uint64_t *result, krw_log_block_t logger,
     NSError **error) {
+    if (!signer || !pending || !pendingActive || !selector ||
+        !objcMsgSend || argumentCount > 4) {
+        if (error) *error = RCError(165, @"invalid remote message request");
+        return NO;
+    }
     uint64_t arguments[6] = {
         receiver, RCDuoSelector(signer, selector), a1, a2, a3, a4,
     };
@@ -2220,7 +2227,13 @@ uint64_t RCDuoRemoteLookupSelector(RCDuoRemoteContext *remote,
 
 uint64_t RCDuoRemoteAllocBuffer(RCDuoRemoteContext *remote, size_t size,
                                 NSError **error) {
-    if (!remote || !remote->signer || !remote->mallocFn || !size) return 0;
+    // Every allocation below is a small layout value, string spill buffer or
+    // object; cap it so a bad size cannot ask SpringBoard for unbounded memory.
+    if (!remote || !remote->signer || !remote->mallocFn || !size ||
+        size > 0x100000) {
+        if (error) *error = RCError(166, @"invalid remote allocation size");
+        return 0;
+    }
     uint64_t arguments[1] = {(uint64_t)size};
     uint64_t result = 0;
     if (!RCDuoRemoteDispatch(
@@ -2250,8 +2263,16 @@ uint64_t RCDuoRemoteCreateString(RCDuoRemoteContext *remote,
         remote->stringBufferUsed + length > remote->stringBufferCapacity) {
         NSUInteger capacity = MAX((NSUInteger)0x1000,
                                   (length + 0x100 + 7) & ~(NSUInteger)7);
+        // Bound the total remote spill buffers grown for one RemoteCall
+        // operation (a single action may create many strings).
+        if (capacity > 0x100000 ||
+            remote->stringBytesAllocated > 0x100000 - capacity) {
+            if (error) *error = RCError(166, @"remote string buffer limit reached");
+            return 0;
+        }
         uint64_t allocated = RCDuoRemoteAllocBuffer(remote, capacity, error);
         if (!allocated) return 0;
+        remote->stringBytesAllocated += capacity;
         remote->stringBuffer = allocated;
         remote->stringBufferCapacity = capacity;
         remote->stringBufferUsed = 0;
@@ -2295,7 +2316,7 @@ BOOL RCDuoRemoteSendMessage(RCDuoRemoteContext *remote, uint64_t receiver,
                             NSUInteger count, uint64_t *result,
                             NSError **error) {
     if (!remote || !remote->signer || !selector || count > 4 ||
-        !remote->pending || !remote->pendingActive) {
+        (count && !args) || !remote->pending || !remote->pendingActive) {
         if (error) *error = RCError(166, @"invalid remote message request");
         return NO;
     }
@@ -2314,7 +2335,8 @@ BOOL RCDuoRemoteCallFunction(RCDuoRemoteContext *remote,
                              const char *symbolName, const uint64_t *args,
                              NSUInteger count, uint64_t *result,
                              NSError **error) {
-    if (!remote || !remote->signer || !symbolName || count > 8) {
+    if (!remote || !remote->signer || !symbolName || count > 8 ||
+        (count && !args) || !remote->pending || !remote->pendingActive) {
         if (error) *error = RCError(166, @"invalid remote function request");
         return NO;
     }
