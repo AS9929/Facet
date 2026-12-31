@@ -1567,28 +1567,22 @@ struct SystemFontTool: View {
         var candidate: Data?
 
         // Japanese (CJKSymbolsFallback): the stock file is a VARIABLE TTC whose
-        // kana faces the system instantiates through fvar axes. A freshly rebuilt
+        // kana faces the system instantiates through fvar axes; a freshly rebuilt
         // collection drops fvar and the system rejects it (why kana never applied
-        // before). Adapt the subset ONTO the original with FontPatcher, keeping
-        // its fvar/gvar/STAT and every face name — the lara-style tools do the
-        // same. Theme every code point the slot covers (kana + ①②③ + fullwidth …
-        // = ~892), not just kana, so no symbol the slot owns goes blank. Falls
-        // through to the fresh-collection path if the pristine original is absent.
+        // before). OVERLAY the imported kana onto the original — keeping EVERY
+        // original glyph (the slot also carries ①②③ + fullwidth forms that would
+        // otherwise go blank/tofu) and theming only what the imported font
+        // provides — then run FontPatcher so fvar/gvar/STAT and the face names are
+        // preserved, exactly like the lara-style tools. Falls through to the
+        // fresh-collection path if the pristine original was never captured.
         if target == .japanese, let original = SystemFontTemplateStore.originalCJKSymbolsFallback() {
-            var ccount = 0
-            var cjkWork = work
-            if let cps = FacetFontAllCodepoints(original, &ccount), ccount > 0 {
-                var suberr: NSError?
-                if let sub = FacetFontSubsetTTF(raw, 0, cps, ccount, &suberr), sub.count > 1024 {
-                    cjkWork = sub
+            if let overlaid = FacetFontOverlayGlyphs(original, raw, nil), !overlaid.isEmpty {
+                var patchError: NSString?
+                var patchNote: NSString?
+                if let adapted = fontpatch_adapt(original, overlaid, &patchError, &patchNote),
+                   !adapted.isEmpty {
+                    candidate = adapted
                 }
-                free(cps)
-            }
-            var patchError: NSString?
-            var patchNote: NSString?
-            if let adapted = fontpatch_adapt(original, cjkWork, &patchError, &patchNote),
-               !adapted.isEmpty {
-                candidate = adapted
             }
         }
 

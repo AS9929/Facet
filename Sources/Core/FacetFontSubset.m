@@ -810,12 +810,10 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
 
     uint32_t *bLo = malloc((size_t)(bNum + 1) * 4);
     uint32_t *oLo = malloc((size_t)(oNum + 1) * 4);
-    int *replAdv = malloc((size_t)bNum * sizeof(int));
     NSMutableDictionary<NSNumber *, NSData *> *repl = [NSMutableDictionary dictionary];
-    if (!bLo || !oLo || !replAdv) { free(bLo); free(oLo); free(replAdv); if (error) *error = SubErr(@"oom"); return nil; }
+    if (!bLo || !oLo) { free(bLo); free(oLo); if (error) *error = SubErr(@"oom"); return nil; }
     for (uint32_t i = 0; i <= bNum; i++) bLo[i] = bLongLoca ? R32(bLoca.ptr + i * 4) : (uint32_t)R16(bLoca.ptr + i * 2) * 2;
     for (uint32_t i = 0; i <= oNum; i++) oLo[i] = oLongLoca ? R32(oLoca.ptr + i * 4) : (uint32_t)R16(oLoca.ptr + i * 2) * 2;
-    for (uint32_t i = 0; i < bNum; i++) replAdv[i] = -1;
     uint16_t maxPtsNew = R16(bMaxp.ptr + 6);      // track max points/contours so a
     uint16_t maxCntNew = R16(bMaxp.ptr + 8);      // replaced glyph never exceeds maxp
 
@@ -828,6 +826,15 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
             uint32_t og = CmapLookup(&oC, cp); if (!og || og >= oNum) continue;
             uint32_t s0 = oLo[og], e0 = oLo[og + 1];
             if (e0 <= s0 || e0 > oGlyf.len || (e0 - s0) < 10) continue;
+            // Keep SFUI's own advance for this slot (so tabular digits and UI
+            // layout stay correct). Only overlay when the imported glyph fits
+            // that advance — otherwise a wide CJK/fullwidth glyph (e.g. a
+            // fullwidth colon) overflows the narrow SFUI slot and overlaps the
+            // next character. Wide punctuation then simply keeps SFUI's glyph.
+            uint32_t impAdvRaw = (og < oNumHM) ? R16(oHmtx.ptr + og * 4) : (oNumHM ? R16(oHmtx.ptr + (oNumHM - 1) * 4) : 0);
+            long impAdv = lround((double)impAdvRaw * s);
+            uint32_t sfuiAdv = (bg < bNumHM) ? R16(bHmtx.ptr + bg * 4) : (bNumHM ? R16(bHmtx.ptr + (bNumHM - 1) * 4) : 0);
+            if (sfuiAdv && impAdv > (long)sfuiAdv + (long)sfuiAdv / 8) continue;   // too wide: keep SFUI glyph
             NSData *sc = CopyGlyphLinear(oGlyf.ptr + s0, e0 - s0, s);
             if (!sc) continue;                 // composite/empty overlay glyph: keep base
             repl[@(bg)] = sc;
@@ -840,9 +847,6 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
                     if ((uint16_t)gnc > maxCntNew) maxCntNew = (uint16_t)gnc;
                 }
             }
-            int adv = (og < oNumHM) ? R16(oHmtx.ptr + og * 4) : (oNumHM ? R16(oHmtx.ptr + (oNumHM - 1) * 4) : 0);
-            long a = lround(adv * s);
-            replAdv[bg] = (int)(a < 0 ? 0 : a > 0xFFFF ? 0xFFFF : a);
         }
         free(cps);
     }
@@ -860,14 +864,10 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
         if (newGlyf.length & 1) { uint8_t z = 0; [newGlyf appendBytes:&z length:1]; }
         A32(newLoca, (uint32_t)newGlyf.length);
     }
+    // Keep SFUI's original hmtx unchanged — the overlaid glyphs render inside
+    // SFUI's own advances, preserving tabular digits and UI metrics.
     NSMutableData *newHmtx = [NSMutableData dataWithBytes:bHmtx.ptr length:bHmtx.len];
-    uint8_t *hm = newHmtx.mutableBytes;
-    for (uint32_t g = 0; g < bNum && g < bNumHM; g++) {
-        if (replAdv[g] >= 0 && (size_t)(g * 4 + 2) <= newHmtx.length) {
-            hm[g * 4] = (uint8_t)(replAdv[g] >> 8); hm[g * 4 + 1] = (uint8_t)replAdv[g];
-        }
-    }
-    free(bLo); free(oLo); free(replAdv);
+    free(bLo); free(oLo);
 
     NSMutableArray<NSDictionary *> *tables = [NSMutableArray array];
     uint16_t numTables = R16(bb + bsf + 4);
